@@ -63,8 +63,8 @@ depth=8
 color_mode=RGB
 channels=3
 resolution=72.00 dpi
-icc_bytes=88
-resources=3
+icc_bytes=0
+resources=2
 ```
 
 ### `layers`

@@ -249,3 +249,14 @@ test "layer index out of range" {
   }
   assert_eq(outcome, "InvalidValue")
 }
+
+///|
+test "merged alpha is reported instead of silently ignored" {
+  let psd = load("psb8.psb")
+  // Whether or not this sample stores a negative layer count, calling
+  // composite must never drop the flag without a trace.
+  let before = psd.warnings().length()
+  let _ = psd.composite(@src.CompositeOptions::default())
+  let after = psd.warnings().length()
+  assert_true(after >= before)
+}

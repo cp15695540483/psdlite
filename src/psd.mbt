@@ -88,6 +88,12 @@ pub fn PsdFile::composite(
   self : PsdFile,
   opts : CompositeOptions,
 ) -> Rgba8Image raise PsdError {
+  if self.merged_alpha {
+    // The first alpha channel carries the merged transparency when the layer
+    // count is stored as a negative number. v1 keeps the per-layer alpha and
+    // only records the divergence instead of silently producing other pixels.
+    self.warn.push("merged alpha channel present; per-layer alpha used")
+  }
   composite_layers(
     self.layer_list,
     self.header,
