@@ -4,3 +4,5 @@ _build/
 .moon-lock
 out/
 *.log
+read_layers.png
+!testdata/*.png
