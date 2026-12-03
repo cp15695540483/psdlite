@@ -172,13 +172,32 @@ def image_resources(entries):
     return u32(len(body)) + body
 
 
-def srgb_profile_bytes():
-    try:
-        from PIL import ImageCms
+# Fixed sRGB-like ICC payload. Embedded so the fixtures do not depend on
+# whether Pillow/lcms happens to be installed on the machine that generates them.
+_SRGB_DESC = b"sRGB"
 
-        return ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
-    except Exception:
-        return b""
+
+def srgb_profile_bytes():
+    body = (
+        b"\x00" * 12  # profile size, filled in below
+        + b"mntr"
+        + b"RGB "
+        + b"XYZ "
+        + b"\x00" * 12
+        + b"acsp"
+        + b"\x00" * 8
+        + b"\x00" * 4
+        + b"\x00" * 4
+        + b"\x00" * 4
+        + b"\x00" * 4
+        + b"\x00" * 4
+        + b"\x00" * 4
+        + b"\x00" * 4
+        + b"\x00" * 4
+        + b"\x00" * 4  # 128-byte header
+        + b"\x00\x00\x00\x00"  # tag count 0
+    )
+    return (len(body)).to_bytes(4, "big") + body[4:]
 
 
 def resolution_info(dpi=72):
