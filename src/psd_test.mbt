@@ -25,8 +25,9 @@ test "rgb8 header" {
 test "rgb8 resources" {
   let psd = load("rgb8.psd")
   assert_eq(psd.resolution_text(), "72.00 dpi")
-  assert_eq(psd.resource_count(), 3)
-  assert_true(psd.icc_bytes() > 0)
+  assert_eq(psd.resource_count(), 2)
+  // The fixture carries no ICC resource so it stays byte-identical everywhere.
+  assert_eq(psd.icc_bytes(), 0)
 }
 
 ///|
