@@ -6,3 +6,5 @@ out/
 *.log
 read_layers.png
 !testdata/*.png
+__pycache__/
+*.pyc
