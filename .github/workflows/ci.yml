@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MoonBit
+        run: curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+      - name: Add moon to PATH
+        run: echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Version
+        run: moon version
+      - name: Format
+        run: moon fmt --check
+      - name: Check
+        run: moon check --target wasm-gc --deny-warn
+      - name: Build
+        run: moon build --target wasm-gc
+      - name: Test wasm-gc
+        run: moon test --target wasm-gc
+      - name: Test js
+        run: moon test --target js
+      - name: Compare layer metadata
+        run: python tools/compare_layers.py
+
+  native:
+    runs-on: ubuntu-latest
+    continue-on-error: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MoonBit
+        run: curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+      - name: Add moon to PATH
+        run: echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Test native
+        run: moon test --target native
+
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install references
+        run: pip install pillow psd-tools
+      - name: Regenerate fixtures
+        run: python tools/gen_fixtures.py
+      - name: Fixtures are deterministic
+        run: git diff --exit-code testdata
+      - name: Cross-check with psd-tools
+        run: python tools/crosscheck.py
+

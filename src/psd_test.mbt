@@ -1,0 +1,250 @@
+///|
+fn load(name : String) -> @src.PsdFile raise @src.PsdError {
+  let path = "testdata/" + name
+  let data = @fs.read_file_to_bytes(path) catch {
+    IOError(msg) =>
+      raise @src.PsdError::invalid_value("cannot read \{path}: \{msg}", 0)
+  }
+  @src.PsdFile::from_bytes(data)
+}
+
+///|
+test "rgb8 header" {
+  let psd = load("rgb8.psd")
+  let h = psd.header()
+  assert_eq(h.version, 1)
+  assert_eq(h.width, 64)
+  assert_eq(h.height, 48)
+  assert_eq(h.depth, 8)
+  assert_eq(h.channels, 3)
+  assert_eq(h.color_mode, 3)
+  assert_eq(h.color_mode_name, "RGB")
+}
+
+///|
+test "rgb8 resources" {
+  let psd = load("rgb8.psd")
+  assert_eq(psd.resolution_text(), "72.00 dpi")
+  assert_eq(psd.resource_count(), 3)
+  assert_true(psd.icc_bytes() > 0)
+}
+
+///|
+test "rgb8 layer record" {
+  let psd = load("rgb8.psd")
+  let layer = psd.layers()[0]
+  assert_eq(psd.layers().length(), 1)
+  assert_eq(layer.name, "Background")
+  assert_eq(layer.id, 1)
+  assert_eq(layer.index, 0)
+  assert_eq(layer.depth, 0)
+  assert_eq(layer.rect.top, 0)
+  assert_eq(layer.rect.left, 0)
+  assert_eq(layer.rect.bottom, 48)
+  assert_eq(layer.rect.right, 64)
+  assert_eq(layer.blend_key, "norm")
+  assert_eq(layer.opacity, 255)
+  assert_true(layer.visible)
+  assert_eq(layer.clipping, 0)
+  assert_eq(layer.channel_ids, [0, 1, 2])
+}
+
+///|
+test "rgb8 layer pixels" {
+  let psd = load("rgb8.psd")
+  let img = psd.layer_image(0)
+  assert_eq(img.width, 64)
+  assert_eq(img.height, 48)
+  assert_eq(img.get(0, 0), 0x000000FF)
+  assert_eq(img.get(63, 47), 0xEC9DC8FF)
+}
+
+///|
+test "rgb8 composite matches layer" {
+  let psd = load("rgb8.psd")
+  let img = psd.composite(@src.CompositeOptions::default())
+  assert_eq(img.get(0, 0), 0x000000FF)
+  assert_eq(img.get(63, 47), 0xEC9DC8FF)
+}
+
+///|
+test "rle8 layer order and opacity" {
+  let psd = load("rle8.psd")
+  let layers = psd.layers()
+  assert_eq(layers.length(), 2)
+  assert_eq(layers[0].name, "Tint")
+  assert_eq(layers[0].opacity, 200)
+  assert_eq(layers[0].rect.top, 8)
+  assert_eq(layers[0].rect.left, 16)
+  assert_eq(layers[1].name, "Base")
+  assert_eq(layers[1].opacity, 255)
+}
+
+///|
+test "rle8 composite pixels" {
+  let psd = load("rle8.psd")
+  let img = psd.composite(@src.CompositeOptions::default())
+  assert_eq(img.get(0, 0), 0xC86432FF)
+  assert_eq(img.get(20, 20), 0xCEF87CFF)
+}
+
+///|
+test "layers3 tree" {
+  let psd = load("layers3.psd")
+  let layers = psd.layers()
+  assert_eq(layers.length(), 3)
+  assert_eq(layers[0].name, "Group A")
+  assert_eq(layers[0].depth, 0)
+  assert_eq(layers[1].name, "Inner")
+  assert_eq(layers[1].depth, 1)
+  assert_eq(layers[1].opacity, 128)
+  assert_false(layers[1].visible)
+  assert_eq(layers[2].name, "Base")
+  assert_eq(layers[2].depth, 0)
+  assert_eq(layers[2].blend_key, "diss")
+}
+
+///|
+test "layers3 negative layer count" {
+  let psd = load("layers3.psd")
+  assert_true(psd.has_merged_alpha())
+}
+
+///|
+test "layers3 unsupported blend warning" {
+  let psd = load("layers3.psd")
+  ignore(psd.composite(@src.CompositeOptions::default()))
+  let warnings = psd.warnings()
+  let mut found = false
+  for w in warnings {
+    if w == "unsupported blend key 'diss' -> norm" {
+      found = true
+    }
+  }
+  assert_true(found)
+}
+
+///|
+test "blend sample pixel" {
+  let psd = load("blend.psd")
+  let img = psd.composite(@src.CompositeOptions::default())
+  assert_eq(img.get(2, 2), 0xEF8B41FF)
+}
+
+///|
+test "psb header and layers" {
+  let psd = load("psb8.psb")
+  let h = psd.header()
+  assert_eq(h.version, 2)
+  assert_eq(h.width, 8)
+  assert_eq(h.height, 8)
+  assert_eq(psd.layers().length(), 2)
+  assert_eq(psd.layers()[0].name, "Base")
+  assert_eq(psd.layers()[1].name, "Rle")
+}
+
+///|
+test "psb composite pixel" {
+  let psd = load("psb8.psb")
+  let img = psd.composite(@src.CompositeOptions::default())
+  assert_eq(img.get(2, 2), 0xFF44D0FF)
+}
+
+///|
+test "unknown resource warns" {
+  let psd = load("unknown_res.psd")
+  assert_eq(psd.resource_count(), 2)
+  let warnings = psd.warnings()
+  assert_eq(warnings.length(), 1)
+  assert_eq(warnings[0], "resource section: unknown resource 9999")
+}
+
+///|
+test "zip channel rejected during composite" {
+  let psd = load("zipchannel.psd")
+  let outcome = try {
+    ignore(psd.composite(@src.CompositeOptions::default()))
+    "none"
+  } catch {
+    e => e.name()
+  }
+  assert_eq(outcome, "UnsupportedFeature")
+}
+
+///|
+test "bad signature" {
+  let outcome = try {
+    ignore(
+      @src.PsdFile::from_bytes(Bytes::from_array([b'8', b'B', b'P', b'X'])),
+    )
+    "none"
+  } catch {
+    e => e.name()
+  }
+  assert_eq(outcome, "BadSignature")
+}
+
+///|
+test "unsupported version" {
+  let bytes = Bytes::from_array([b'8', b'B', b'P', b'S', b'\x00', b'\x03'])
+  let outcome = try {
+    ignore(@src.PsdFile::from_bytes(bytes))
+    "none"
+  } catch {
+    e => e.name()
+  }
+  assert_eq(outcome, "UnsupportedVersion")
+}
+
+///|
+test "reserved bytes must be zero" {
+  let bytes = Bytes::from_array([
+    b'8', b'B', b'P', b'S', b'\x00', b'\x01', b'\x01', b'\x00', b'\x00', b'\x00',
+    b'\x00', b'\x00',
+  ])
+  let outcome = try {
+    ignore(@src.PsdFile::from_bytes(bytes))
+    "none"
+  } catch {
+    e => e.name()
+  }
+  assert_eq(outcome, "InvalidValue")
+}
+
+///|
+test "truncated header" {
+  let outcome = try {
+    ignore(
+      @src.PsdFile::from_bytes(
+        Bytes::from_array([b'8', b'B', b'P', b'S', b'\x00', b'\x01']),
+      ),
+    )
+    "none"
+  } catch {
+    e => e.name()
+  }
+  assert_eq(outcome, "Truncated")
+}
+
+///|
+test "missing file becomes InvalidValue" {
+  let outcome = try {
+    ignore(@src.PsdFile::from_file("testdata/does-not-exist.psd"))
+    "none"
+  } catch {
+    e => e.name()
+  }
+  assert_eq(outcome, "InvalidValue")
+}
+
+///|
+test "layer index out of range" {
+  let psd = load("rgb8.psd")
+  let outcome = try {
+    ignore(psd.layer_image(9))
+    "none"
+  } catch {
+    e => e.name()
+  }
+  assert_eq(outcome, "InvalidValue")
+}

@@ -1,0 +1,177 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "cp15695540483/psdlite/src"
+
+// Values
+pub fn blend_key_supported(String) -> Bool
+
+pub fn color_mode_name(Int32) -> String
+
+pub fn composite_layers(Array[Layer], Header, Array[RGB8], CompositeOptions, Array[String]) -> Rgba8Image raise PsdError
+
+pub fn decode_channel(Bytes, Int32, Int32, Int32) -> ChannelData raise PsdError
+
+pub fn decode_channel_with(Bytes, Int32, Int32, Int32, Int32) -> ChannelData raise PsdError
+
+pub fn encode_png(Rgba8Image) -> Bytes raise PsdError
+
+pub fn parse_color_mode_data(ByteReader, Int32) -> ColorModeData raise PsdError
+
+pub fn parse_header(ByteReader) -> Header raise PsdError
+
+pub fn parse_layer_and_mask(ByteReader, Int32) -> LayerInfo raise PsdError
+
+pub fn parse_resources(ByteReader) -> ImageResources raise PsdError
+
+pub fn raster_layer(Layer, Header, Array[RGB8], Array[String]) -> Rgba8Image raise PsdError
+
+pub fn rgba(Int32, Int32, Int32, Int32) -> UInt32
+
+// Errors
+pub suberror PsdError {
+  BadSignature(String)
+  UnsupportedVersion(Int32)
+  UnsupportedFeature(String)
+  Truncated(Int32)
+  InvalidValue(String, Int32)
+}
+pub fn PsdError::bad_signature(String) -> Self
+pub fn PsdError::detail(Self) -> String
+pub fn PsdError::invalid_value(String, Int32) -> Self
+pub fn PsdError::name(Self) -> String
+pub fn PsdError::truncated(Int32) -> Self
+pub fn PsdError::unsupported_feature(String) -> Self
+pub fn PsdError::unsupported_version(Int32) -> Self
+
+// Types and methods
+pub struct ByteReader {
+  data : Bytes
+  mut pos : Int32
+  mut limit : Int32
+  limits : Array[Int32]
+}
+pub fn ByteReader::new(Bytes) -> Self
+pub fn ByteReader::peek(Self, Int32, Int32) -> Bytes raise PsdError
+pub fn ByteReader::read_bytes(Self, Int32) -> Bytes raise PsdError
+pub fn ByteReader::read_fixed_16_16(Self) -> Double raise PsdError
+pub fn ByteReader::read_i16(Self) -> Int32 raise PsdError
+pub fn ByteReader::read_i32(Self) -> Int32 raise PsdError
+pub fn ByteReader::read_pascal_string_padded(Self, Int32) -> String raise PsdError
+pub fn ByteReader::read_string4(Self) -> String raise PsdError
+pub fn ByteReader::read_u16(Self) -> Int32 raise PsdError
+pub fn ByteReader::read_u32(Self) -> Int32 raise PsdError
+pub fn ByteReader::read_u64(Self) -> Int64 raise PsdError
+pub fn ByteReader::read_u8(Self) -> UInt32 raise PsdError
+pub fn ByteReader::remaining(Self) -> Int32
+pub fn ByteReader::restore_limit(Self) -> Unit raise PsdError
+pub fn ByteReader::set_limit(Self, Int32) -> Unit raise PsdError
+pub fn ByteReader::skip(Self, Int32) -> Unit raise PsdError
+
+pub struct ChannelData {
+  width : Int32
+  height : Int32
+  samples : Array[Byte]
+}
+
+pub struct ChannelInfo {
+  id : Int32
+  length : Int32
+}
+
+pub struct ColorModeData {
+  raw : Bytes
+  palette : Array[RGB8]
+}
+
+pub struct CompositeOptions {
+  background : UInt32
+  respect_visibility : Bool
+  respect_clipping : Bool
+  only_layer_ids : Array[Int32]
+}
+pub fn CompositeOptions::default() -> Self
+pub fn CompositeOptions::make(UInt32, Bool, Bool) -> Self
+
+pub struct Header {
+  version : Int32
+  channels : Int32
+  width : Int32
+  height : Int32
+  depth : Int32
+  color_mode : Int32
+  color_mode_name : String
+}
+pub fn Header::check_pixels(Self) -> Unit raise PsdError
+
+pub struct ImageResources {
+  count : Int32
+  resolution : Double
+  resolution_unit : Int32
+  icc_profile : Bytes
+  alpha_names : Array[String]
+  warnings : Array[String]
+}
+pub fn ImageResources::resolution_text(Self) -> String
+
+pub struct Layer {
+  mut index : Int32
+  mut depth : Int32
+  name : String
+  id : Int32
+  rect : Rect
+  blend_key : String
+  opacity : Int32
+  visible : Bool
+  clipping : Int32
+  channel_ids : Array[Int32]
+  // private fields
+}
+
+pub struct LayerInfo {
+  layers : Array[Layer]
+  has_merged_alpha : Bool
+  warnings : Array[String]
+}
+
+pub struct PsdFile {
+  // private fields
+}
+pub fn PsdFile::alpha_names(Self) -> Array[String]
+pub fn PsdFile::composite(Self, CompositeOptions) -> Rgba8Image raise PsdError
+pub fn PsdFile::from_bytes(Bytes) -> Self raise PsdError
+pub fn PsdFile::from_file(String) -> Self raise PsdError
+pub fn PsdFile::has_merged_alpha(Self) -> Bool
+pub fn PsdFile::header(Self) -> Header
+pub fn PsdFile::icc_bytes(Self) -> Int32
+pub fn PsdFile::layer_image(Self, Int32) -> Rgba8Image raise PsdError
+pub fn PsdFile::layers(Self) -> Array[Layer]
+pub fn PsdFile::resolution_text(Self) -> String
+pub fn PsdFile::resource_count(Self) -> Int32
+pub fn PsdFile::warnings(Self) -> Array[String]
+
+pub struct RGB8 {
+  r : Int32
+  g : Int32
+  b : Int32
+}
+
+pub struct Rect {
+  top : Int32
+  left : Int32
+  bottom : Int32
+  right : Int32
+}
+pub fn Rect::height(Self) -> Int32
+pub fn Rect::width(Self) -> Int32
+
+pub struct Rgba8Image {
+  width : Int32
+  height : Int32
+  pixels : Array[UInt32]
+}
+pub fn Rgba8Image::get(Self, Int32, Int32) -> UInt32
+pub fn Rgba8Image::new(Int32, Int32, UInt32) -> Self
+pub fn Rgba8Image::set(Self, Int32, Int32, UInt32) -> Unit
+
+// Type aliases
+
+// Traits
