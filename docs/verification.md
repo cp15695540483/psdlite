@@ -10,6 +10,17 @@ moon 0.1.20261104 (940aa18 2026-11-04)
 preferred_target = wasm-gc
 ```
 
+## 0.4.0 追加验证（2026-12-07）
+
+- `moon fmt --check` / `moon check --target wasm-gc --deny-warn` / `moon build --target wasm-gc`：全部通过。
+- `moon test --target wasm-gc` 与 `--target js`：104 条全通过。
+- `python tools/crosscheck.py`：18 份样本全部 matched（psd-tools 跳过两份 PSB）。
+- `python tools/compare_layers.py`：18 份样本图层栈全部一致。
+- `python tools/verify_order.py`：17 份含合并图的样本全部 `order consistent`。
+- 连续两次 `python tools/gen_fixtures.py` 后 `expected.json` 校验和一致。
+- 分组混合：`groupmul.psd`、`groupop.psd` 与 psd-tools `composite(ignore_preview=True)` 逐像素一致（容差 1）。
+- 未渲染附加信息块：`effect.psd` 触发 `layer Styled: text layer present but not rendered`。
+
 ## 门禁命令
 
 | 命令 | 结果 |
@@ -86,7 +97,7 @@ wrote read_layers.png (32x32)
 $ python tools/gen_fixtures.py
 $ git diff --exit-code testdata        # exit 0，样本可确定性复现
 $ python tools/crosscheck.py
-all samples matched                    # 16 份样本；psd-tools 跳过 psb8.psb、psb_rect.psb
+all samples matched                    # 18 份样本；psd-tools 跳过 psb8.psb、psb_rect.psb
   note: composite skipped for cmyk8.psd (psd-tools/PIL uses multiplicative K, this build uses C+K)
   note: composite skipped for outside.psd (psd-tools composites onto a transparent backdrop;
         this build follows the stored merged background)

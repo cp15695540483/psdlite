@@ -134,7 +134,8 @@ def channel_value(px, index):
 
 def make_layer(name, rect, rgba, blend="norm", opacity=255, visible=True,
                clipping=0, layer_id=0, section=0, compression=0,
-               channel_ids=None, luni=None, mask=None, depth=8):
+               channel_ids=None, luni=None, mask=None, depth=8,
+               extra_blocks=None):
     """rgba: rows of channel tuples, or rows of scalar samples for one channel."""
     if channel_ids is None:
         channel_ids = [0, 1, 2]
@@ -152,6 +153,7 @@ def make_layer(name, rect, rgba, blend="norm", opacity=255, visible=True,
         "compression": compression,
         "channel_ids": channel_ids,
         "mask": mask,
+        "extra_blocks": extra_blocks or [],
         "depth": depth,
     }
 
@@ -208,6 +210,9 @@ def layer_record(layer, version):
             extra += b"8B64" + b"lyid" + u32(4) + u32(layer["id"])
         else:
             extra += b"8BIM" + b"lyid" + u32(4) + u32(layer["id"])
+    for blk_key, blk_payload in layer.get("extra_blocks", []):
+        extra += (b"8BIM" + blk_key.encode("ascii") + u32(len(blk_payload))
+                  + blk_payload)
     rec += u32(len(extra)) + extra
     return rec, list(rows_by_channel.values())
 
@@ -296,7 +301,11 @@ def build_psd(filename, version, width, height, color_mode, records,
 
 # --- reference compositor (mirrors F8 exactly) -------------------------------
 
-BLEND_KEYS = {"norm", "mul ", "scrn", "over", "dark", "lite", "diff", "lddg"}
+BLEND_KEYS = {
+    "norm", "mul ", "scrn", "over", "dark", "lite", "diff", "lddg",
+    "idiv", "lbrn", "dkCl", "div ", "lgCl", "sLit", "hLit", "vLit",
+    "lLit", "pLit", "hMix", "smud", "fsub", "fdiv",
+}
 
 
 def _blend(key, cb, cs):
@@ -314,6 +323,42 @@ def _blend(key, cb, cs):
         return abs(cb - cs)
     if key == "lddg":
         return min(1.0, cb + cs)
+    if key == "idiv":
+        return 0.0 if cs <= 0 else 1 - min(1.0, (1 - cb) / cs)
+    if key == "lbrn":
+        return max(0.0, cb + cs - 1)
+    if key == "div ":
+        return 1.0 if cs >= 1 else min(1.0, cb / (1 - cs))
+    if key == "dkCl":
+        return min(cb, cs)
+    if key == "lgCl":
+        return max(cb, cs)
+    if key == "hLit":
+        return 2 * cb * cs if cs < 0.5 else 1 - 2 * (1 - cb) * (1 - cs)
+    if key == "sLit":
+        if cs < 0.5:
+            return cb - (1 - 2 * cs) * cb * (1 - cb)
+        return cb + (2 * cs - 1) * (cb ** 0.5 - cb)
+    if key == "vLit":
+        if cs < 0.5:
+            return 0.0 if cs <= 0 else 1 - min(1.0, (1 - cb) / (2 * cs))
+        return 1.0 if cs >= 1 else min(1.0, cb / (2 - 2 * cs))
+    if key == "lLit":
+        if cs < 0.5:
+            return max(0.0, cb + 2 * cs - 1)
+        return min(1.0, cb + 2 * cs - 1)
+    if key == "pLit":
+        if cs < 0.5:
+            return cb if cb < 2 * cs else 2 * cs
+        return cb if cb > 2 * cs - 1 else 2 * cs - 1
+    if key == "hMix":
+        return 0.0 if cb <= 1 - cs else 1.0
+    if key == "smud":
+        return cb + cs - 2 * cb * cs
+    if key == "fsub":
+        return max(0.0, cb - cs)
+    if key == "fdiv":
+        return 0.0 if cs <= 0 else min(1.0, cb / cs)
     return cs
 
 
@@ -826,6 +871,186 @@ def fixture_unknown_res():
             "warnings_expected": ["resource section: unknown resource 9999"]}
 
 
+def _records_with_depth(records):
+    """Attach a depth to each record using the same convention as the parser."""
+    out = []
+    depth = 0
+    for rec in records:
+        r2 = dict(rec)
+        sec = rec.get("section", 0)
+        if sec == 3:
+            r2["_depth"] = depth
+            out.append(r2)
+            depth += 1
+        elif sec in (1, 2):
+            depth = max(0, depth - 1)
+        else:
+            r2["_depth"] = depth
+            out.append(r2)
+    return out
+
+
+def _blend_onto_canvas(canvas, sub, key, opacity, width, height):
+    """Blend a fully composited sub-canvas onto the parent canvas."""
+    for y in range(height):
+        for x in range(width):
+            sr, sg, sb, sa = sub[y][x]
+            if sa == 0:
+                continue
+            dr, dg, db, da = canvas[y][x]
+            s = sa / 255.0 * (opacity / 255.0)
+            if s <= 0.0:
+                continue
+            d = da / 255.0
+            ao = s + d * (1 - s)
+            out = []
+            for cd, cs in ((dr / 255.0, sr / 255.0), (dg / 255.0, sg / 255.0),
+                           (db / 255.0, sb / 255.0)):
+                b = _blend(key, cd, cs)
+                cs2 = (1 - d) * cs + d * b
+                out.append(0.0 if ao == 0 else (s * cs2 + (1 - s) * d * cd) / ao)
+            canvas[y][x] = tuple(_round8(v) for v in out) + (_round8(ao),)
+
+
+def composite_groups(records, width, height, background=(0, 0, 0, 0)):
+    """Group-aware reference compositor used by the group fixtures."""
+    items = _records_with_depth(records)
+    return _composite_range(items, 0, len(items), width, height, background)[0]
+
+
+def _composite_range(items, start, end, width, height, background):
+    canvas = [[background for _ in range(width)] for _ in range(height)]
+    i = start
+    while i < end:
+        layer = items[i]
+        is_group = not layer.get("rgba") and layer.get("section", 0) != 0
+        if is_group:
+            gd = layer["_depth"]
+            j = i + 1
+            while j < end and items[j]["_depth"] > gd:
+                j += 1
+            raw_key = layer["blend"]
+            key = raw_key if raw_key in BLEND_KEYS or raw_key == "pass" else "norm"
+            if key == "pass":
+                sub, _ = _composite_range(items, i + 1, j, width, height, background)
+                for y in range(height):
+                    for x in range(width):
+                        sr, sg, sb, sa = sub[y][x]
+                        if sa == 0:
+                            continue
+                        dr, dg, db, da = canvas[y][x]
+                        s = sa / 255.0
+                        d = da / 255.0
+                        ao = s + d * (1 - s)
+                        out = []
+                        for cd, cs in ((dr / 255.0, sr / 255.0),
+                                       (dg / 255.0, sg / 255.0),
+                                       (db / 255.0, sb / 255.0)):
+                            b = _blend("norm", cd, cs)
+                            cs2 = (1 - d) * cs + d * b
+                            out.append(0.0 if ao == 0 else
+                                       (s * cs2 + (1 - s) * d * cd) / ao)
+                        canvas[y][x] = tuple(_round8(v) for v in out) + (_round8(ao),)
+            else:
+                sub, _ = _composite_range(items, i + 1, j, width, height,
+                                          (0, 0, 0, 0))
+                _blend_onto_canvas(canvas, sub, key, layer["opacity"], width, height)
+            i = j
+        elif layer.get("rgba"):
+            if not layer["visible"]:
+                i += 1
+                continue
+            key = layer["blend"] if layer["blend"] in BLEND_KEYS else "norm"
+            top, left, bottom, right = layer["rect"]
+            opacity = layer["opacity"]
+            for y in range(bottom - top):
+                cy = top + y
+                if not (0 <= cy < height):
+                    continue
+                for x in range(right - left):
+                    cx = left + x
+                    if not (0 <= cx < width):
+                        continue
+                    sr, sg, sb, sa = layer.get("rgba8", layer["rgba"])[y][x]
+                    dr, dg, db, da = canvas[cy][cx]
+                    s = sa / 255.0 * (opacity / 255.0)
+                    if s <= 0.0:
+                        continue
+                    d = da / 255.0
+                    ao = s + d * (1 - s)
+                    out = []
+                    for cd, cs in ((dr / 255.0, sr / 255.0), (dg / 255.0, sg / 255.0),
+                                   (db / 255.0, sb / 255.0)):
+                        b = _blend(key, cd, cs)
+                        cs2 = (1 - d) * cs + d * b
+                        out.append(0.0 if ao == 0 else
+                                   (s * cs2 + (1 - s) * d * cd) / ao)
+                    canvas[cy][cx] = tuple(_round8(v) for v in out) + (_round8(ao),)
+            i += 1
+        else:
+            i += 1
+    return canvas, True
+
+
+def _group_fixture(filename, key, opacity):
+    w, h = 16, 16
+    base = rows_from(lambda x, y: (200, 100, 50, 255), w, h)
+    inner = rows_from(lambda x, y: (90, 210, 150, 255), w, h)
+    base_layer = make_layer("Base", (0, 0, h, w), base, layer_id=1)
+    child = make_layer("Inner", (0, 0, h, w), inner, layer_id=3)
+    header = make_layer("G", (0, 0, 0, 0), [], blend=key, layer_id=2, section=3,
+                        luni="G", opacity=opacity)
+    divider = make_layer("G", (0, 0, 0, 0), [], blend=key, layer_id=0, section=1,
+                         opacity=opacity)
+    records = [base_layer, header, child, divider]
+    canvas = composite_groups(records, w, h)
+    build_psd(filename, 1, w, h, 3, records, [], canvas)
+    return {"width": w, "height": h, "depth": 8, "version": 1,
+            "color_mode": "RGB", "channels": 3,
+            "layers": [
+                {"name": "Base", "depth": 0, "id": 1,
+                 "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                 "opacity": 255, "visible": True, "blend_key": "norm",
+                 "clipping": 0},
+                {"name": "G", "depth": 0, "id": 2,
+                 "rect": {"top": 0, "left": 0, "bottom": 0, "right": 0},
+                 "opacity": opacity, "visible": True, "blend_key": key,
+                 "clipping": 0},
+                {"name": "Inner", "depth": 1, "id": 3,
+                 "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                 "opacity": 255, "visible": True, "blend_key": "norm",
+                 "clipping": 0},
+            ],
+            "composite_sha256": rgba_sha256(canvas),
+            "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % canvas[0][0]],
+                              [w - 1, h - 1,
+                               "%02x%02x%02x%02x" % canvas[h - 1][w - 1]]]}
+
+
+def fixture_groupmul():
+    return _group_fixture("groupmul.psd", "mul ", 255)
+
+
+def fixture_groupopacity():
+    return _group_fixture("groupop.psd", "norm", 128)
+
+
+def fixture_effect():
+    w, h = 8, 8
+    px = rows_from(lambda x, y: (10, 20, 30, 255), w, h)
+    layer = make_layer("Styled", (0, 0, h, w), px, layer_id=1,
+                       extra_blocks=[("TySh", bytes(12))])
+    build_psd("effect.psd", 1, w, h, 3, [layer], [], px)
+    return {"width": w, "height": h, "depth": 8, "version": 1,
+            "color_mode": "RGB", "channels": 3,
+            "layers": [{"name": "Styled", "depth": 0, "id": 1,
+                        "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                        "opacity": 255, "visible": True, "blend_key": "norm",
+                        "clipping": 0}],
+            "warnings_expected": [
+                "layer Styled: text layer present but not rendered"]}
+
+
 def main():
     os.makedirs(TESTDATA, exist_ok=True)
     builders = [
@@ -845,6 +1070,9 @@ def main():
         ("indexed16.psd", fixture_indexed16),
         ("outside.psd", fixture_outside),
         ("masked.psd", fixture_masked),
+        ("groupmul.psd", fixture_groupmul),
+        ("groupop.psd", fixture_groupopacity),
+        ("effect.psd", fixture_effect),
     ]
     expected = {}
     for filename, builder in builders:

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- 混合模式从 8 种扩展到 PSD 规范的 28 种 key：新增 `idiv` `lbrn` `dkCl` `div ` `lgCl` `sLit`
+  `hLit` `vLit` `lLit` `pLit` `hMix` `smud` `fsub` `fdiv` `hue ` `sat ` `colr` `lum `；并修正原先
+  把 `diss` 当作除法、把 `subtr`/`blend`/`add `/`excl` 当作规范 key 的映射错误。
+- `diss`（Dissolve）是随机散布而非可分离公式，按 `norm` 近似并在文档标注。
+- 分组按 `lsct` 树递归合成：`pass` 直通，其余先合成子树再按组级混合模式与不透明度混回父层。
+  新增 `groupmul.psd`、`groupop.psd`，与 psd-tools 逐像素一致。
+- 识别图层样式、调整层、智能对象、文字、矢量蒙版等未渲染的附加信息块，以 warning 报告
+  （`layer <name>: <feature> present but not rendered`），不再静默丢弃；新增 `effect.psd` 覆盖。
+- 测试 104 条，wasm-gc / js / native 三目标全绿。
+
 ## 0.3.2
 
 - 修复图层像素蒙版不参与 `composite`：`raster_layer` 额外解码 channel id `-2` 的灰度
@@ -12,6 +24,19 @@
   保持原有的透明/不透明黑逻辑。
 - 测试 100 条（wasm-gc / js 双目标）；`tools/crosscheck.py` 覆盖 16 份样本，
   全部通过。
+
+## 0.4.0
+
+- 混合模式从 8 种扩展到 PSD 规范的 28 种 key（新增 `idiv` `lbrn` `dkCl` `div ` `lgCl`
+  `sLit` `hLit` `vLit` `lLit` `pLit` `hMix` `smud` `fsub` `fdiv` `hue ` `sat ` `colr`
+  `lum `），并修正原先把 `diss` 当作除法、把 `subtr`/`blend`/`add `/`excl` 当作规范 key 的映射错误。
+- `diss`（Dissolve）是随机散布而非可分离公式，按 `norm` 近似并在文档标注。
+- 分组按 `lsct` 树递归合成：`pass` 直通，其余先合成子树再按组级混合模式与不透明度混回父层；
+  新增 `groupmul.psd`、`groupop.psd` 与对应像素测试，均与 psd-tools 逐像素一致。
+- 识别图层样式、调整层、智能对象、文字、矢量蒙版等未渲染的附加信息块，
+  以 warning 形式报告（`layer <name>: <feature> present but not rendered`），不再静默丢弃；
+  新增 `effect.psd` 覆盖该路径。
+- 测试 104 条，wasm-gc / js / native 三目标全绿。
 
 ## 0.3.1
 

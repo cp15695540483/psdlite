@@ -20,7 +20,8 @@
 - 不写 PSD / 不修改文件，只读。
 - 支持 8/16 位、RGB/灰度/索引/CMYK；不支持 32 位、Lab、双色调、ICC 色彩管理。
 - CMYK 用 `R = 255 - min(255, C + K)` 的纯数学转换，不做 ICC 色彩管理。
-- 不渲染图层样式、调整层、智能对象、文字。
+- 不渲染图层样式、调整层、智能对象、文字；但这些附加信息块会被识别，
+  并在 `warnings()` 里给出 `layer <name>: <feature> present but not rendered`。
 - 图层像素蒙版参与 `composite`（含启用/禁用与 flags bit2 反相）；矢量蒙版、蒙版密度与羽化参数不参与合成。
 - 除分辨率、alpha 名、ICC 与合并图像外，不做其他资源块的语义解析。
 
@@ -191,8 +192,8 @@ wrote read_layers.png (32x32)
 | 位深 | 8 bit、16 bit | 16 位按大端 u16 读取并 `>> 8` 归一化；32 位报 `UnsupportedFeature` |
 | 色彩模式 | RGB、Grayscale、Indexed、CMYK | 32 位/Lab/双色调等报 `UnsupportedFeature`；CMYK 为朴素 `C+K` 转换 |
 | 通道压缩 | 原始 (0)、RLE (1)、ZIP (2)、ZIP-prediction (3) | ZIP 为自带 RFC 1950/1951 inflater；PSB 的 RLE 行计数为 4 字节；16 位预测按 u16 样本还原 |
-| 图层 | 普通像素层、分组 | 分组只影响 `depth`，不展开合成 |
-| 混合模式 | norm、mul、scrn、over、dark、lite、diff、lddg | 其余 key 回退 `norm` 并给 warning |
+| 图层 | 普通像素层、分组 | 分组按 `lsct` 树递归合成：`pass` 直通，其余先合成子树再按组级 key/不透明度混回父层 |
+| 混合模式 | 28 种 PSD key：`norm` `mul ` `scrn` `over` `dark` `lite` `diff` `lddg` `diss` `idiv` `lbrn` `dkCl` `div ` `lgCl` `sLit` `hLit` `vLit` `lLit` `pLit` `hMix` `smud` `fsub` `fdiv` `hue ` `sat ` `colr` `lum ` `pass` | 未列出的 key 回退 `norm` 并给 warning；`diss`（Dissolve）是随机散布，按 `norm` 近似 |
 | 图层属性 | 名称（luni 优先）、id、矩形、不透明度、可见性、剪贴、蒙版 | 像素蒙版参与合成；矢量蒙版/密度/羽化不参与 |
 | 合并图像 | 读取并解码 | `merged_image()` / `composite_fast()`；`composite` 仍由图层重新计算 |
 | 图层顺序 | 记录自底向上 | 已用真实 `2layers.psd` 的合并图验证，`tools/verify_order.py` 可复跑 |

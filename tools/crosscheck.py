@@ -38,6 +38,7 @@ def flatten(layers, depth=0):
         out.append(
             {
                 "name": layer.name,
+                "is_group": layer.is_group(),
                 "depth": depth,
                 "rect": {
                     "left": layer.bbox[0],
@@ -60,7 +61,12 @@ def compare_layers(expected, actual):
     if len(expected) != len(actual):
         problems.append("layer count %d != %d" % (len(expected), len(actual)))
     for i, (want, got) in enumerate(zip(expected, actual)):
-        for key in ("name", "depth", "rect", "opacity", "visible", "blend_key"):
+        keys = ("name", "depth", "rect", "opacity", "visible", "blend_key")
+        for key in keys:
+            if key == "rect" and got.get("is_group"):
+                # psd-tools derives a group's bbox from its children; the
+                # record itself stores an empty rect, so the two cannot match.
+                continue
             if want[key] != got[key]:
                 problems.append("layer[%d].%s: %r != %r" % (i, key, want[key], got[key]))
     return problems

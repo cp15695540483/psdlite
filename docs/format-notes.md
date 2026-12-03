@@ -128,3 +128,58 @@ PSD 的合并图像数据按**通道平面**存储（先整幅 R，再整幅 G�
 - CMYK 使用 `R = 255 - min(255, C + K)` 的朴素转换，不做 ICC 色彩管理；与 Photoshop/PIL 的乘法 K 结果可能有差异。
 - 分组只影响 `depth` 与展示，不参与像素合成（Photoshop 的分组本身不改变像素结果）。
 - 图层样式、调整层、智能对象、文字均不渲染。
+
+## R5. 混合模式 key 与公式
+
+PSD 的混合模式是 8BIM 里 4 字符的 key，权威清单（对照 psd-tools 1.27 的
+`BlendMode` 枚举逐项核实）共 28 个：
+
+```
+pass  norm  diss  dark  mul   idiv  lbrn  dkCl  lite  scrn  div   lddg  lgCl  over
+sLit  hLit  vLit  lLit  pLit  hMix  diff  smud  fsub  fdiv  hue   sat   colr  lum
+```
+
+早期实现只覆盖 `norm mul  scrn over dark lite diff lddg` 八种，并把 `pass`
+以外的未知 key 一律回退 `norm`。补全过程中发现两处原实现本身的映射错误：
+
+- `diss` 是 **Dissolve**，不是 Divide。它是随机散布，只在 alpha < 255 时与
+  `norm` 有可见差异，无法用逐通道公式表达；本实现按 `norm` 近似并在 README 标注。
+- 原先臆造的 `subtr` / `blend` / `add ` / `excl` 并不存在于规范中。对应语义的真实
+  key 是 `fsub`（Subtract）、`idiv`（Color Burn）、`lddg`（Linear Dodge）、
+  `smud`（Exclusion）。
+
+分离型公式逐通道计算；`hue ` `sat ` `colr` `lum ` 是**非分离型**，必须整像素先转
+HSL 再回 RGB，不能塞进逐通道函数。
+
+## R6. 分组（Group）的合成语义
+
+图层记录里 `section` 为 3 的是分组开启标记，1/2 是关闭标记。扁平化后只保留开启
+标记，关闭标记被丢弃，因此分组边界必须用 `depth` 重建：某分组的子层是其后所有
+`depth` 严格大于自身 `depth` 的连续记录。
+
+合成规则：
+
+- 组级 key 为 `pass`（穿透）时，子层直接合成到父画布上，组本身不隔离像素；
+- 其余 key 先把子层合成进一张透明子画布，再把子画布按组级 key 与不透明度混回父层。
+
+`groupmul.psd`（组级 `mul `）与 `groupop.psd`（组级 `norm` + 不透明度 128）均与
+psd-tools `composite(ignore_preview=True)` 逐像素一致（容差 1）。
+
+注意一处实现差异：分组开启标记与关闭标记都会带 key，真实 Photoshop 文件里两者相同；
+若人为构造出不一致的样本，psd-tools 取关闭标记的值，本实现取开启标记的值。
+
+## R7. 未渲染的附加信息块
+
+以下附加信息块会被识别并以 warning 形式报告，不再静默丢弃：
+
+| key | 语义 |
+|---|---|
+| `fxrp` `lmfx` `lrFX` `lfx2` | 图层样式（阴影、描边、斜面等） |
+| `TySh` | 文字层 |
+| `SoLd` `PlLd` `SoLE` | 智能对象 |
+| `brit` `levl` `curv` `hue2` `blnc` `mixr` `grdm` `phfl` `expA` `vibA` `nvrt` `thrs` `post` `clrL` | 调整层 |
+| `vmsk` `vsms` | 矢量蒙版 |
+| `iOpa` | 填充不透明度 |
+| `artb` `artd` | 画板 |
+
+warning 形如 `layer <name>: text layer present but not rendered`。

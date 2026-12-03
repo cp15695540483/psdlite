@@ -131,6 +131,34 @@
     "version": 1,
     "width": 10
   },
+  "effect.psd": {
+    "channels": 3,
+    "color_mode": "RGB",
+    "depth": 8,
+    "height": 8,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Styled",
+        "opacity": 255,
+        "rect": {
+          "bottom": 8,
+          "left": 0,
+          "right": 8,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "version": 1,
+    "warnings_expected": [
+      "layer Styled: text layer present but not rendered"
+    ],
+    "width": 8
+  },
   "flat.psd": {
     "channel_sha256": {
       "0": {
@@ -176,6 +204,142 @@
     ],
     "version": 1,
     "width": 20
+  },
+  "groupmul.psd": {
+    "channels": 3,
+    "color_mode": "RGB",
+    "composite_sha256": "fd2766f15b199089202af5518e8dacbb2c2d8f7a431a997e7a16ff53ffa069ee",
+    "depth": 8,
+    "height": 16,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Base",
+        "opacity": 255,
+        "rect": {
+          "bottom": 16,
+          "left": 0,
+          "right": 16,
+          "top": 0
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "mul ",
+        "clipping": 0,
+        "depth": 0,
+        "id": 2,
+        "name": "G",
+        "opacity": 255,
+        "rect": {
+          "bottom": 0,
+          "left": 0,
+          "right": 0,
+          "top": 0
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 1,
+        "id": 3,
+        "name": "Inner",
+        "opacity": 255,
+        "rect": {
+          "bottom": 16,
+          "left": 0,
+          "right": 16,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "pixel_samples": [
+      [
+        0,
+        0,
+        "46521dff"
+      ],
+      [
+        15,
+        15,
+        "46521dff"
+      ]
+    ],
+    "version": 1,
+    "width": 16
+  },
+  "groupop.psd": {
+    "channels": 3,
+    "color_mode": "RGB",
+    "composite_sha256": "9cc3429fa92f4d78d7f5564414aa5651a301a73934dbb756507c3657aa777532",
+    "depth": 8,
+    "height": 16,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Base",
+        "opacity": 255,
+        "rect": {
+          "bottom": 16,
+          "left": 0,
+          "right": 16,
+          "top": 0
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 2,
+        "name": "G",
+        "opacity": 128,
+        "rect": {
+          "bottom": 0,
+          "left": 0,
+          "right": 0,
+          "top": 0
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 1,
+        "id": 3,
+        "name": "Inner",
+        "opacity": 255,
+        "rect": {
+          "bottom": 16,
+          "left": 0,
+          "right": 16,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "pixel_samples": [
+      [
+        0,
+        0,
+        "909b64ff"
+      ],
+      [
+        15,
+        15,
+        "909b64ff"
+      ]
+    ],
+    "version": 1,
+    "width": 16
   },
   "indexed16.psd": {
     "channel_sha256": {

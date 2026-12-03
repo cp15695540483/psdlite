@@ -176,6 +176,35 @@ fn read_rect_coord(r : ByteReader, version : Int32) -> Int32 raise PsdError {
 }
 
 ///|
+/// Additional-layer-info keys whose rendering this build does not implement.
+/// Detected so the caller is told, instead of silently dropping the effect.
+fn unrendered_feature_name(key : String) -> String? {
+  match key {
+    "fxrp" | "lmfx" | "lrFX" | "lfx2" => Some("layer effects")
+    "TySh" => Some("text layer")
+    "SoLd" | "PlLd" | "SoLE" => Some("smart object")
+    "brit"
+    | "levl"
+    | "curv"
+    | "hue2"
+    | "blnc"
+    | "mixr"
+    | "grdm"
+    | "phfl"
+    | "expA"
+    | "vibA"
+    | "nvrt"
+    | "thrs"
+    | "post"
+    | "clrL" => Some("adjustment layer")
+    "vmsk" | "vsms" => Some("vector mask")
+    "iOpa" => Some("fill opacity")
+    "artb" | "artd" => Some("artboard")
+    _ => None
+  }
+}
+
+///|
 fn parse_layer_record(
   r : ByteReader,
   version : Int32,
@@ -258,6 +287,12 @@ fn parse_layer_record(
       section = r.read_u32()
     } else if key == "lyid" {
       id = r.read_u32()
+    } else {
+      match unrendered_feature_name(key) {
+        Some(what) =>
+          warnings.push("layer \{name}: \{what} present but not rendered")
+        None => ()
+      }
     }
     r.restore_limit()
     r.seek_to(block_end)

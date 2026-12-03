@@ -48,10 +48,10 @@ test "blend lighten single pixel" {
 
 ///|
 test "unsupported blend key falls back to normal" {
-  assert_false(blend_key_supported("diss"))
+  assert_false(blend_key_supported("smoo"))
   assert_true(blend_key_supported("lddg"))
-  assert_false(blend_key_supported("hue "))
-  assert_eq(blend_channel("hue ", 0.2, 0.4), 0.4)
+  assert_true(blend_key_supported("hue "))
+  assert_false(blend_key_supported("nope"))
 }
 
 ///|

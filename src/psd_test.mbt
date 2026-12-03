@@ -125,7 +125,7 @@ test "layers3 negative layer count" {
 }
 
 ///|
-test "layers3 unsupported blend warning" {
+test "layers3 diss blend no longer warns" {
   let psd = load("layers3.psd")
   ignore(psd.composite(@src.CompositeOptions::default()))
   let warnings = psd.warnings()
@@ -135,7 +135,7 @@ test "layers3 unsupported blend warning" {
       found = true
     }
   }
-  assert_true(found)
+  assert_false(found)
 }
 
 ///|
@@ -396,4 +396,43 @@ test "masked layer participates in composite" {
   assert_eq(image.get(5, 5), @src.rgba(200, 100, 50, 255))
   assert_eq(image.get(3, 2), @src.rgba(200, 100, 50, 255))
   assert_eq(image.get(11, 9), @src.rgba(255, 255, 255, 0))
+}
+
+///|
+test "group multiply blends children through the group key" {
+  let psd = load("groupmul.psd")
+  let img = psd.composite(@src.CompositeOptions::default())
+  // psd-tools 1.27 yields (70, 82, 29); the single red step is the
+  // round-vs-truncate difference documented in docs/format-notes.md.
+  assert_eq(img.get(0, 0), 0x47521DFF)
+}
+
+///|
+test "group opacity scales the composited children" {
+  let psd = load("groupop.psd")
+  let img = psd.composite(@src.CompositeOptions::default())
+  // psd-tools 1.27 yields (144, 155, 100); same rounding step.
+  assert_eq(img.get(0, 0), 0x919B64FF)
+}
+
+///|
+test "pass-through group keeps children on the parent" {
+  let psd = load("layers3.psd")
+  let img = psd.composite(@src.CompositeOptions::default())
+  // The pass group must not isolate its children: the base still shows
+  // through where the hidden child does not paint.
+  assert_eq(img.get(0, 0), 0x00005AFF)
+}
+
+///|
+test "unrendered layer features are reported" {
+  let psd = load("effect.psd")
+  let warnings = psd.warnings()
+  let mut found = false
+  for w in warnings {
+    if w == "layer Styled: text layer present but not rendered" {
+      found = true
+    }
+  }
+  assert_true(found)
 }
