@@ -131,15 +131,15 @@ all layer stacks matched
 | `zipchannel.psd` | 0 / 64 | 0 |
 | `zippred8.psd` | 0 / 192 | 0 |
 
-外部真实样本（本机 `E:/p的项目/_samples`，不在仓库内）：
+外部真实样本（由用户本地提供，不属于本仓库，因此不随仓库分发）：
 
 ```
-$ python tools/verify_order.py E:/p的项目/_samples/2layers.psd
+$ python tools/verify_order.py <path-to>/2layers.psd
 size=101x55
 differing_pixels=0 total=5555 ratio=0.000000 max_delta=1
 order consistent with the merged image
 
-$ python tools/verify_order.py E:/p的项目/_samples/1layer.psd
+$ python tools/verify_order.py <path-to>/1layer.psd
 size=101x55
 differing_pixels=0 total=5555 ratio=0.000000 max_delta=0
 order consistent with the merged image
