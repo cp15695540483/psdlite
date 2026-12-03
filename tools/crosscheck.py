@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Cross-check testdata/expected.json against psd-tools.
+
+    python tools/crosscheck.py
+
+Prints SKIP and exits 0 when psd-tools is not installed. psd-tools 1.27
+cannot open PSB files, so those samples are reported as SKIP as well.
+"""
+
+import hashlib
+import json
+import os
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TESTDATA = os.path.join(ROOT, "testdata")
+
+BLEND_KEYS = {
+    "NORMAL": "norm",
+    "MULTIPLY": "mul ",
+    "SCREEN": "scrn",
+    "OVERLAY": "over",
+    "DARKEN": "dark",
+    "LIGHTEN": "lite",
+    "DIFFERENCE": "diff",
+    "LINEAR_DODGE": "lddg",
+    "DISSOLVE": "diss",
+    "PASS_THROUGH": "pass",
+}
+
+
+def flatten(layers, depth=0):
+    out = []
+    for layer in layers:
+        out.append(
+            {
+                "name": layer.name,
+                "depth": depth,
+                "rect": {
+                    "left": layer.bbox[0],
+                    "top": layer.bbox[1],
+                    "right": layer.bbox[2],
+                    "bottom": layer.bbox[3],
+                },
+                "opacity": layer.opacity,
+                "visible": bool(layer.visible),
+                "blend_key": BLEND_KEYS.get(layer.blend_mode.name, layer.blend_mode.name),
+            }
+        )
+        if layer.is_group():
+            out.extend(flatten(layer, depth + 1))
+    return out
+
+
+def compare_layers(expected, actual):
+    problems = []
+    if len(expected) != len(actual):
+        problems.append("layer count %d != %d" % (len(expected), len(actual)))
+    for i, (want, got) in enumerate(zip(expected, actual)):
+        for key in ("name", "depth", "rect", "opacity", "visible", "blend_key"):
+            if want[key] != got[key]:
+                problems.append("layer[%d].%s: %r != %r" % (i, key, want[key], got[key]))
+    return problems
+
+
+def composite_rgba(image):
+    if image.mode != "RGBA":
+        image = image.convert("RGBA")
+    return image.tobytes()
+
+
+def main():
+    expected_path = os.path.join(TESTDATA, "expected.json")
+    with open(expected_path, encoding="utf-8") as fp:
+        expected = json.load(fp)
+    try:
+        from psd_tools import PSDImage
+    except ImportError:
+        print("SKIP: psd-tools not installed")
+        return 0
+
+    failures = 0
+    for filename, want in expected.items():
+        path = os.path.join(TESTDATA, filename)
+        if not os.path.exists(path):
+            print("FAIL %s: missing fixture" % filename)
+            failures += 1
+            continue
+        if filename.endswith(".psb"):
+            print("SKIP %s: psd-tools 1.27 supports PSD headers only" % filename)
+            continue
+        psd = PSDImage.open(path)
+        problems = []
+        if psd.size != (want["width"], want["height"]):
+            problems.append("size %r != %r" % (psd.size, (want["width"], want["height"])))
+        if psd.version != want["version"]:
+            problems.append("version %r != %r" % (psd.version, want["version"]))
+        if psd.color_mode.name != want["color_mode"]:
+            problems.append("color_mode %r != %r" % (psd.color_mode.name, want["color_mode"]))
+        layers = flatten(psd._layers)
+        problems.extend(compare_layers(want["layers"], layers))
+        if "composite_sha256" in want:
+            digest = hashlib.sha256(composite_rgba(psd.composite())).hexdigest()
+            if digest != want["composite_sha256"]:
+                problems.append("composite %s != %s" % (digest, want["composite_sha256"]))
+        if "expect_error" in want:
+            pass  # psdlite rejects this fixture on purpose, psd-tools may not
+        if problems:
+            failures += 1
+            print("FAIL %s" % filename)
+            for problem in problems:
+                print("  " + problem)
+        else:
+            print("OK %s" % filename)
+    if failures:
+        print("%d sample(s) failed" % failures)
+        return 1
+    print("all samples matched")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,496 @@
+#!/usr/bin/env python3
+"""Generate deterministic PSD/PSB fixtures and expected.json.
+
+Only the Python standard library is used. Run from anywhere:
+
+    python tools/gen_fixtures.py
+"""
+
+import hashlib
+import json
+import os
+import struct
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TESTDATA = os.path.join(ROOT, "testdata")
+
+
+def be(fmt, *values):
+    return struct.pack(">" + fmt, *values)
+
+
+def pascal(name, align):
+    raw = name.encode("ascii")
+    data = bytes([len(raw)]) + raw
+    pad = (align - len(data) % align) % align
+    return data + b"\x00" * pad
+
+
+def u16(v):
+    return be("H", v)
+
+
+def i16(v):
+    return be("h", v)
+
+
+def u32(v):
+    return be("I", v)
+
+
+def i32(v):
+    return be("i", v)
+
+
+def u64(v):
+    return be("Q", v)
+
+
+def packbits(row):
+    out = bytearray()
+    i = 0
+    n = len(row)
+    while i < n:
+        run = 1
+        while i + run < n and row[i + run] == row[i] and run < 128:
+            run += 1
+        if run >= 2:
+            out += bytes([257 - run, row[i]])
+            i += run
+            continue
+        lit = 1
+        while i + lit < n and lit < 128:
+            nxt = i + lit
+            if nxt + 1 < n and row[nxt] == row[nxt + 1]:
+                break
+            lit += 1
+        out += bytes([lit - 1]) + bytes(row[i : i + lit])
+        i += lit
+    return bytes(out)
+
+
+def channel_payload(rows, compression, version):
+    flat = b"".join(bytes(r) for r in rows)
+    if compression == 0:
+        return u16(0) + flat
+    if compression == 2:
+        import zlib as _zlib
+
+        return u16(2) + _zlib.compress(flat)
+    counts = [packbits(r) for r in rows]
+    width = 2 if version == 1 else 4
+    header = b"".join(be("H" if width == 2 else "I", len(r)) for r in counts)
+    return u16(1) + header + b"".join(counts)
+
+
+def make_layer(name, rect, rgba, blend="norm", opacity=255, visible=True,
+               clipping=0, layer_id=0, section=0, compression=0,
+               channel_ids=None, luni=None):
+    """rgba: list of rows of (r, g, b, a)."""
+    if channel_ids is None:
+        channel_ids = [0, 1, 2]
+    return {
+        "name": name,
+        "luni": luni,
+        "rect": rect,
+        "rgba": rgba,
+        "blend": blend,
+        "opacity": opacity,
+        "visible": visible,
+        "clipping": clipping,
+        "id": layer_id,
+        "section": section,
+        "compression": compression,
+        "channel_ids": channel_ids,
+    }
+
+
+def layer_record(layer, version):
+    top, left, bottom, right = layer["rect"]
+    rows_by_channel = {}
+    if layer["rgba"]:
+        h = bottom - top
+        w = right - left
+        for cid in layer["channel_ids"]:
+            if cid == -1:
+                rows = [[px[3] for px in row] for row in layer["rgba"]]
+            else:
+                idx = cid if cid >= 0 else 0
+                rows = [[px[idx] for px in row] for row in layer["rgba"]]
+            rows_by_channel[cid] = channel_payload(
+                rows, layer["compression"], version
+            )
+    rec = i32(top) + i32(left) + i32(bottom) + i32(right)
+    rec += u16(len(rows_by_channel))
+    for cid, payload in rows_by_channel.items():
+        rec += i16(cid) + (u32(len(payload)) if version == 1 else u64(len(payload)))
+    key = layer["blend"].ljust(4)
+    rec += b"8BIM" + key.encode("ascii")
+    flags = 0 if layer["visible"] else 0x02
+    rec += bytes([layer["opacity"], layer["clipping"], flags, 0])
+    extra = u32(0) + u32(0)  # mask data, blending ranges
+    extra += pascal(layer["name"], 4)
+    if layer["luni"] is not None:
+        text = layer["luni"].encode("utf-16-be")
+        extra += b"8BIM" + b"luni" + u32(len(text) + 4) + u32(len(text) // 2) + text
+    if layer["section"] != 0:
+        extra += b"8BIM" + b"lsct" + u32(4) + u32(layer["section"])
+    if layer["id"]:
+        if version == 2 and layer.get("b64"):
+            extra += b"8B64" + b"lyid" + u32(4) + u32(layer["id"])
+        else:
+            extra += b"8BIM" + b"lyid" + u32(4) + u32(layer["id"])
+    rec += u32(len(extra)) + extra
+    return rec, list(rows_by_channel.values())
+
+
+def layer_and_mask(records, version):
+    merged_alpha = any(r.get("merged_alpha") for r in records)
+    count = -len(records) if merged_alpha else len(records)
+    body = i16(count)
+    payloads = []
+    for rec in records:
+        record_bytes, channels = layer_record(rec, version)
+        body += record_bytes
+        payloads.extend(channels)
+    for payload in payloads:
+        body += payload
+    if version == 1:
+        return u32(len(body) + 8) + u32(len(body)) + body + u32(0)
+    return u64(len(body) + 12) + u64(len(body)) + body + u32(0)
+
+
+def image_resources(entries):
+    body = b""
+    for rid, name, data in entries:
+        if len(data) % 2:
+            data += b"\x00"
+        body += b"8BIM" + u16(rid) + pascal(name, 2) + u32(len(data)) + data
+    return u32(len(body)) + body
+
+
+def srgb_profile_bytes():
+    try:
+        from PIL import ImageCms
+
+        return ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    except Exception:
+        return b""
+
+
+def resolution_info(dpi=72):
+    fixed = int(dpi * 65536)
+    return be("I", fixed) + u16(1) + u16(1) + be("I", fixed) + u16(1) + u16(1)
+def build_psd(filename, version, width, height, color_mode, records,
+              resources, merged_rows, palette=b"", channels=3):
+    header = b"8BPS" + u16(version) + b"\x00" * 6 + u16(channels)
+    header += (u32(height) + u32(width)) if version == 1 else (
+        u64(height) + u64(width)
+    )
+    header += u16(8) + u16(color_mode)
+    color = u32(len(palette)) + palette
+    data = header + color + image_resources(resources)
+    data += layer_and_mask(records, version) if records else (
+        u32(0) if version == 1 else u64(0)
+    )
+    flat = bytearray()
+    for c in range(channels):
+        for row in merged_rows:
+            for px in row:
+                flat.append(px[c])
+    data += u16(0) + bytes(flat)
+    path = os.path.join(TESTDATA, filename)
+    with open(path, "wb") as fp:
+        fp.write(data)
+    return path
+
+
+# --- reference compositor (mirrors F8 exactly) -------------------------------
+
+BLEND_KEYS = {"norm", "mul ", "scrn", "over", "dark", "lite", "diff", "lddg"}
+
+
+def _blend(key, cb, cs):
+    if key == "mul ":
+        return cb * cs
+    if key == "scrn":
+        return cb + cs - cb * cs
+    if key == "over":
+        return 2 * cb * cs if cb <= 0.5 else 1 - 2 * (1 - cb) * (1 - cs)
+    if key == "dark":
+        return min(cb, cs)
+    if key == "lite":
+        return max(cb, cs)
+    if key == "diff":
+        return abs(cb - cs)
+    if key == "lddg":
+        return min(1.0, cb + cs)
+    return cs
+
+
+def _round8(v):
+    return max(0, min(255, int(v * 255.0 + 0.5)))
+
+
+def composite(layers, width, height, background=(0, 0, 0, 0),
+              respect_visibility=True):
+    canvas = [[background for _ in range(width)] for _ in range(height)]
+    for layer in reversed(layers):
+        if not layer["rgba"] or (respect_visibility and not layer["visible"]):
+            continue
+        key = layer["blend"] if layer["blend"] in BLEND_KEYS else "norm"
+        top, left, bottom, right = layer["rect"]
+        opacity = layer["opacity"]
+        for y in range(bottom - top):
+            cy = top + y
+            if not (0 <= cy < height):
+                continue
+            for x in range(right - left):
+                cx = left + x
+                if not (0 <= cx < width):
+                    continue
+                sr, sg, sb, sa = layer["rgba"][y][x]
+                dr, dg, db, da = canvas[cy][cx]
+                s = sa / 255.0 * (opacity / 255.0)
+                d = da / 255.0
+                ao = s + d * (1 - s)
+                out = []
+                for cd, cs in ((dr / 255.0, sr / 255.0), (dg / 255.0, sg / 255.0),
+                               (db / 255.0, sb / 255.0)):
+                    b = _blend(key, cd, cs)
+                    cs2 = (1 - d) * cs + d * b
+                    out.append(0.0 if ao == 0 else (s * cs2 + d * cd) / ao)
+                canvas[cy][cx] = tuple(_round8(v) for v in out) + (_round8(ao),)
+    return canvas
+
+
+def rgba_sha256(canvas):
+    flat = bytearray()
+    for row in canvas:
+        for px in row:
+            flat.extend(px)
+    return hashlib.sha256(bytes(flat)).hexdigest()
+
+
+def rows_from(fn, w, h):
+    return [[fn(x, y) for x in range(w)] for y in range(h)]
+
+
+def channels_sha(rgba):
+    out = {}
+    for cid in (0, 1, 2):
+        flat = bytearray()
+        for row in rgba:
+            for px in row:
+                flat.append(px[cid])
+        out[str(cid)] = hashlib.sha256(bytes(flat)).hexdigest()
+    return out
+
+
+# --- fixtures ---------------------------------------------------------------
+
+def fixture_rgb8():
+    w, h = 64, 48
+
+    def color(x, y):
+        return ((3 * x + y) % 256, (x + 2 * y) % 256, (5 * x + 3 * y) % 256, 255)
+
+    rgba = rows_from(color, w, h)
+    layer = make_layer("Background", (0, 0, h, w), rgba, layer_id=1)
+    layer["merged_alpha"] = False
+    canvas = composite([layer], w, h)
+    resources = [
+        (1005, "ResolutionInfo", resolution_info(72)),
+        (1006, "Alpha channel names", pascal("Alpha 1", 2)),
+    ]
+    icc = srgb_profile_bytes()
+    if icc:
+        resources.append((1039, "ICC profile", icc))
+    build_psd("rgb8.psd", 1, w, h, 3, [layer], resources, canvas)
+    return {
+        "width": w, "height": h, "depth": 8, "version": 1,
+        "color_mode": "RGB", "channels": 3,
+        "layers": [{"name": "Background", "depth": 0, "id": 1,
+                    "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                    "opacity": 255, "visible": True, "blend_key": "norm",
+                    "clipping": 0}],
+        "composite_sha256": rgba_sha256(canvas),
+        "channel_sha256": {"0": channels_sha(rgba)},
+        "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % canvas[0][0]],
+                          [w - 1, h - 1, "%02x%02x%02x%02x" % canvas[h - 1][w - 1]]],
+    }
+
+
+def fixture_rle8():
+    w, h = 64, 48
+    base = rows_from(lambda x, y: (200, 100, 50, 255), w, h)
+    tint = rows_from(lambda x, y: (10, 240, 120, 200), 32, 32)
+    l1 = make_layer("Base", (0, 0, h, w), base, layer_id=1)
+    l2 = make_layer("Tint", (8, 16, 40, 48), tint, blend="norm", opacity=200,
+                    layer_id=2, compression=1, channel_ids=[0, 1, 2, -1])
+    canvas = composite([l2, l1], w, h)
+    build_psd("rle8.psd", 1, w, h, 3, [l2, l1], [], canvas)
+    return {
+        "width": w, "height": h, "depth": 8, "version": 1,
+        "color_mode": "RGB", "channels": 3,
+        "layers": [
+            {"name": "Tint", "depth": 0, "id": 2,
+             "rect": {"top": 8, "left": 16, "bottom": 40, "right": 48},
+             "opacity": 200, "visible": True, "blend_key": "norm", "clipping": 0},
+            {"name": "Base", "depth": 0, "id": 1,
+             "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+             "opacity": 255, "visible": True, "blend_key": "norm", "clipping": 0},
+        ],
+        "composite_sha256": rgba_sha256(canvas),
+        "channel_sha256": {"0": channels_sha(base), "1": channels_sha(tint)},
+        "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % canvas[0][0]],
+                          [20, 20, "%02x%02x%02x%02x" % canvas[20][20]]],
+    }
+
+
+def fixture_layers3():
+    w, h = 32, 32
+    base = rows_from(lambda x, y: ((x * 4) % 256, (y * 4) % 256, 90, 255), w, h)
+    inner = rows_from(lambda x, y: (250, 40, 160, 255), 16, 16)
+    base_layer = make_layer("Base", (0, 0, h, w), base, blend="diss", layer_id=1)
+    base_layer["merged_alpha"] = True
+    group = make_layer("GRP", (0, 0, 0, 0), [], blend="pass", layer_id=2,
+                       section=3, luni="Group A")
+    child = make_layer("Inner", (8, 8, 24, 24), inner, opacity=128, visible=False,
+                       layer_id=3)
+    divider = make_layer("Group A", (0, 0, 0, 0), [], blend="pass",
+                         layer_id=0, section=1)
+    canvas = composite([group, child, base_layer], w, h)
+    build_psd("layers3.psd", 1, w, h, 3, [group, child, divider, base_layer],
+              [(1005, "ResolutionInfo", resolution_info(72))], canvas)
+    return {
+        "width": w, "height": h, "depth": 8, "version": 1,
+        "color_mode": "RGB", "channels": 3,
+        "layers": [
+            {"name": "Group A", "depth": 0, "id": 2,
+             "rect": {"top": 0, "left": 0, "bottom": 0, "right": 0},
+             "opacity": 255, "visible": True, "blend_key": "pass", "clipping": 0},
+            {"name": "Inner", "depth": 1, "id": 3,
+             "rect": {"top": 8, "left": 8, "bottom": 24, "right": 24},
+             "opacity": 128, "visible": False, "blend_key": "norm", "clipping": 0},
+            {"name": "Base", "depth": 0, "id": 1,
+             "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+             "opacity": 255, "visible": True, "blend_key": "diss", "clipping": 0},
+        ],
+        "has_merged_alpha": True,
+        "composite_sha256": rgba_sha256(canvas),
+        "warnings_expected": ["unsupported blend key 'diss' -> norm"],
+    }
+
+
+def fixture_blend():
+    w, h = 16, 16
+    base = rows_from(lambda x, y: (200, 100, 50, 255), w, h)
+    l0 = make_layer("Base", (0, 0, h, w), base, layer_id=1)
+    specs = [("Multiply", (0, 0, 8, 8), "mul "), ("Screen", (0, 8, 8, 16), "scrn"),
+             ("Overlay", (8, 0, 16, 8), "over"), ("Lighten", (8, 8, 16, 16), "lite")]
+    layers = []
+    for i, (name, rect, key) in enumerate(specs):
+        rw, rh = rect[3] - rect[1], rect[2] - rect[0]
+        px = rows_from(lambda x, y: (100, 200, 150, 128), rw, rh)
+        layers.append(make_layer(name, rect, px, blend=key, layer_id=i + 2,
+                                 channel_ids=[0, 1, 2, -1]))
+    layers.append(l0)
+    canvas = composite(layers, w, h)
+    build_psd("blend.psd", 1, w, h, 3, layers, [], canvas)
+    return {
+        "width": w, "height": h, "depth": 8, "version": 1,
+        "color_mode": "RGB", "channels": 3,
+        "layers": [{"name": x["name"], "depth": 0, "id": x["id"],
+                    "rect": {"top": x["rect"][0], "left": x["rect"][1],
+                             "bottom": x["rect"][2], "right": x["rect"][3]},
+                    "opacity": x["opacity"], "visible": x["visible"],
+                    "blend_key": x["blend"], "clipping": x["clipping"]}
+                   for x in layers],
+        "composite_sha256": rgba_sha256(canvas),
+        "pixel_samples": [[2, 2, "%02x%02x%02x%02x" % canvas[2][2]]],
+    }
+
+
+def fixture_psb8():
+    w, h = 8, 8
+    raw = rows_from(lambda x, y: (x * 30, y * 30, 200, 255), w, h)
+    rle = rows_from(lambda x, y: (250, 10, 10, 200), w, h)
+    l1 = make_layer("Base", (0, 0, h, w), raw, layer_id=1)
+    l1["merged_alpha"] = False
+    l1["b64"] = True
+    l2 = make_layer("Rle", (0, 0, h, w), rle, layer_id=2, compression=1,
+                    channel_ids=[0, 1, 2, -1])
+    canvas = composite([l1, l2], w, h)
+    build_psd("psb8.psb", 2, w, h, 3, [l1, l2], [], canvas)
+    return {
+        "width": w, "height": h, "depth": 8, "version": 2,
+        "color_mode": "RGB", "channels": 3,
+        "layers": [
+            {"name": "Base", "depth": 0, "id": 1,
+             "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+             "opacity": 255, "visible": True, "blend_key": "norm", "clipping": 0},
+            {"name": "Rle", "depth": 0, "id": 2,
+             "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+             "opacity": 255, "visible": True, "blend_key": "norm", "clipping": 0},
+        ],
+        "composite_sha256": rgba_sha256(canvas),
+    }
+
+
+def fixture_zip():
+    w, h = 8, 8
+    px = rows_from(lambda x, y: (x * 20, y * 20, 60, 255), w, h)
+    layer = make_layer("Zip", (0, 0, h, w), px, layer_id=1, compression=2)
+    build_psd("zipchannel.psd", 1, w, h, 3, [layer], [], px)
+    return {"width": w, "height": h, "depth": 8, "version": 1,
+            "color_mode": "RGB", "channels": 3,
+            "layers": [{"name": "Zip", "depth": 0, "id": 1,
+                        "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                        "opacity": 255, "visible": True, "blend_key": "norm",
+                        "clipping": 0}],
+            "expect_error": "UnsupportedFeature"}
+
+
+def fixture_unknown_res():
+    w, h = 16, 16
+    px = rows_from(lambda x, y: (x * 8, y * 8, 128, 255), w, h)
+    layer = make_layer("Only", (0, 0, h, w), px, layer_id=7)
+    build_psd("unknown_res.psd", 1, w, h, 3, [layer],
+              [(9999, "Mystery", b"\x01\x02\x03\x04\x05\x06\x07\x08"),
+               (1005, "ResolutionInfo", resolution_info(72))], px)
+    return {"width": w, "height": h, "depth": 8, "version": 1,
+            "color_mode": "RGB", "channels": 3,
+            "layers": [{"name": "Only", "depth": 0, "id": 7,
+                        "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                        "opacity": 255, "visible": True, "blend_key": "norm",
+                        "clipping": 0}],
+            "warnings_expected": ["resource section: unknown resource 9999"]}
+
+
+def main():
+    os.makedirs(TESTDATA, exist_ok=True)
+    builders = [
+        ("rgb8.psd", fixture_rgb8),
+        ("rle8.psd", fixture_rle8),
+        ("layers3.psd", fixture_layers3),
+        ("blend.psd", fixture_blend),
+        ("psb8.psb", fixture_psb8),
+        ("zipchannel.psd", fixture_zip),
+        ("unknown_res.psd", fixture_unknown_res),
+    ]
+    expected = {}
+    for filename, builder in builders:
+        print("generating", filename)
+        expected[filename] = builder()
+    path = os.path.join(TESTDATA, "expected.json")
+    with open(path, "w", encoding="utf-8") as fp:
+        json.dump(expected, fp, ensure_ascii=False, indent=2, sort_keys=True)
+    print("wrote", os.path.relpath(path, ROOT))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,360 @@
+{
+  "blend.psd": {
+    "channels": 3,
+    "color_mode": "RGB",
+    "composite_sha256": "5ff06dc444718c663ca9d1a09c02aee88053da8f2bb8b1cb44102e5220e5835b",
+    "depth": 8,
+    "height": 16,
+    "layers": [
+      {
+        "blend_key": "mul ",
+        "clipping": 0,
+        "depth": 0,
+        "id": 2,
+        "name": "Multiply",
+        "opacity": 255,
+        "rect": {
+          "bottom": 8,
+          "left": 0,
+          "right": 8,
+          "top": 0
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "scrn",
+        "clipping": 0,
+        "depth": 0,
+        "id": 3,
+        "name": "Screen",
+        "opacity": 255,
+        "rect": {
+          "bottom": 8,
+          "left": 8,
+          "right": 16,
+          "top": 0
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "over",
+        "clipping": 0,
+        "depth": 0,
+        "id": 4,
+        "name": "Overlay",
+        "opacity": 255,
+        "rect": {
+          "bottom": 16,
+          "left": 0,
+          "right": 8,
+          "top": 8
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "lite",
+        "clipping": 0,
+        "depth": 0,
+        "id": 5,
+        "name": "Lighten",
+        "opacity": 255,
+        "rect": {
+          "bottom": 16,
+          "left": 8,
+          "right": 16,
+          "top": 8
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Base",
+        "opacity": 255,
+        "rect": {
+          "bottom": 16,
+          "left": 0,
+          "right": 16,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "pixel_samples": [
+      [
+        2,
+        2,
+        "ef8b41ff"
+      ]
+    ],
+    "version": 1,
+    "width": 16
+  },
+  "layers3.psd": {
+    "channels": 3,
+    "color_mode": "RGB",
+    "composite_sha256": "671d2cb3581dd088021b311ba70f6d9e9f488485a7d3cc0072af88b9f90067d6",
+    "depth": 8,
+    "has_merged_alpha": true,
+    "height": 32,
+    "layers": [
+      {
+        "blend_key": "pass",
+        "clipping": 0,
+        "depth": 0,
+        "id": 2,
+        "name": "Group A",
+        "opacity": 255,
+        "rect": {
+          "bottom": 0,
+          "left": 0,
+          "right": 0,
+          "top": 0
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 1,
+        "id": 3,
+        "name": "Inner",
+        "opacity": 128,
+        "rect": {
+          "bottom": 24,
+          "left": 8,
+          "right": 24,
+          "top": 8
+        },
+        "visible": false
+      },
+      {
+        "blend_key": "diss",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Base",
+        "opacity": 255,
+        "rect": {
+          "bottom": 32,
+          "left": 0,
+          "right": 32,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "version": 1,
+    "warnings_expected": [
+      "unsupported blend key 'diss' -> norm"
+    ],
+    "width": 32
+  },
+  "psb8.psb": {
+    "channels": 3,
+    "color_mode": "RGB",
+    "composite_sha256": "e7cc0c8704985610756b3a10dcba8d689b840c2de400e4d7d32272c9621483e3",
+    "depth": 8,
+    "height": 8,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Base",
+        "opacity": 255,
+        "rect": {
+          "bottom": 8,
+          "left": 0,
+          "right": 8,
+          "top": 0
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 2,
+        "name": "Rle",
+        "opacity": 255,
+        "rect": {
+          "bottom": 8,
+          "left": 0,
+          "right": 8,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "version": 2,
+    "width": 8
+  },
+  "rgb8.psd": {
+    "channel_sha256": {
+      "0": {
+        "0": "8922c5037212ab89a14c92ef092943c01b70ddccdfca214bc00150997ee35a62",
+        "1": "960f4cbe8b36cfcf817feee9c1e63ccb40ff0fac3c99b40ec58bbb2b48ba9b81",
+        "2": "49eb476d94d565faa420d82693b1b7079798cb987fc9ad3e88c09f1090ea9dfd"
+      }
+    },
+    "channels": 3,
+    "color_mode": "RGB",
+    "composite_sha256": "466522dc4d4d5e9ac15a19bf1213d03f26270b0819f4fe5db30142d763dc76ab",
+    "depth": 8,
+    "height": 48,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Background",
+        "opacity": 255,
+        "rect": {
+          "bottom": 48,
+          "left": 0,
+          "right": 64,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "pixel_samples": [
+      [
+        0,
+        0,
+        "000000ff"
+      ],
+      [
+        63,
+        47,
+        "ec9dc8ff"
+      ]
+    ],
+    "version": 1,
+    "width": 64
+  },
+  "rle8.psd": {
+    "channel_sha256": {
+      "0": {
+        "0": "b2038a8458e0f0ceae589e7edd4b5eef8a2ab91645ec45b4b0156abb7370eebc",
+        "1": "81e8781b50694066ba3920a63474fbdfd6fcb639173fcba1b8128766c5a58dc6",
+        "2": "57c96e8e324668c1c6422b646c00cff226de2363f9dca0bb3b371224161ed411"
+      },
+      "1": {
+        "0": "738c7aebba29b335a694d64478e480a60e74bcbe00b585063b4d290704e7e91a",
+        "1": "170f7cda96fb902c69f45e0e3da8f75d3c6fea7f675e746d8ed806721d1c8aa4",
+        "2": "49abd65bbf7f7e40c7055093ed2e3fd75f2f602f2c5fcf955c213e3135eb03f7"
+      }
+    },
+    "channels": 3,
+    "color_mode": "RGB",
+    "composite_sha256": "bfd6b7bd609c6410650decccb6fbf6383770acc91cd839b1b8f65fa1e5041517",
+    "depth": 8,
+    "height": 48,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 2,
+        "name": "Tint",
+        "opacity": 200,
+        "rect": {
+          "bottom": 40,
+          "left": 16,
+          "right": 48,
+          "top": 8
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Base",
+        "opacity": 255,
+        "rect": {
+          "bottom": 48,
+          "left": 0,
+          "right": 64,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "pixel_samples": [
+      [
+        0,
+        0,
+        "c86432ff"
+      ],
+      [
+        20,
+        20,
+        "cef87cff"
+      ]
+    ],
+    "version": 1,
+    "width": 64
+  },
+  "unknown_res.psd": {
+    "channels": 3,
+    "color_mode": "RGB",
+    "depth": 8,
+    "height": 16,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 7,
+        "name": "Only",
+        "opacity": 255,
+        "rect": {
+          "bottom": 16,
+          "left": 0,
+          "right": 16,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "version": 1,
+    "warnings_expected": [
+      "resource section: unknown resource 9999"
+    ],
+    "width": 16
+  },
+  "zipchannel.psd": {
+    "channels": 3,
+    "color_mode": "RGB",
+    "depth": 8,
+    "expect_error": "UnsupportedFeature",
+    "height": 8,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Zip",
+        "opacity": 255,
+        "rect": {
+          "bottom": 8,
+          "left": 0,
+          "right": 8,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "version": 1,
+    "width": 8
+  }
+}

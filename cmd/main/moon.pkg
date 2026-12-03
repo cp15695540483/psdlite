@@ -1,0 +1,7 @@
+import {
+  "cp15695540483/psdlite/src" @psdlite,
+  "moonbitlang/x/fs",
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")
