@@ -487,8 +487,9 @@ def main():
         print("generating", filename)
         expected[filename] = builder()
     path = os.path.join(TESTDATA, "expected.json")
-    with open(path, "w", encoding="utf-8") as fp:
-        json.dump(expected, fp, ensure_ascii=False, indent=2, sort_keys=True)
+    text = json.dumps(expected, ensure_ascii=False, indent=2, sort_keys=True)
+    with open(path, "wb") as fp:
+        fp.write(text.encode("utf-8") + b"\n")
     print("wrote", os.path.relpath(path, ROOT))
 
 
