@@ -102,7 +102,7 @@ PSD 的合并图像数据按**通道平面**存储（先整幅 R，再整幅 G�
 | 3 | 用户蒙版由其他数据渲染 |
 | 4 | 参数生效 |
 
-像素存放在通道 id = -2 中，尺寸取蒙版矩形而不是图层矩形。`PsdFile::mask_image(index)` 将其解为不透明灰度图，CLI 用 `layer --mask` 导出。蒙版不参与合成。
+像素存放在通道 id = -2 中，尺寸取蒙版矩形而不是图层矩形。`PsdFile::mask_image(index)` 将其解为不透明灰度图，CLI 用 `layer --mask` 导出。`composite` 在铺图层像素时按画布坐标采样该通道，令 `alpha *= mask / 255`；flags bit2 置位时取 `255 - mask`，蒙版矩形外取 default color。图层矩形与蒙版矩形不一致时，只有交集内的图层像素会拿到蒙版采样值。
 
 `masked.psd` 的蒙版通道使用 RLE 压缩，其字节哈希与 psd-tools `layer.mask.topil()` 一致。
 
@@ -114,7 +114,7 @@ PSD 的合并图像数据按**通道平面**存储（先整幅 R，再整幅 G�
 | `moon.pkg.json` | `moon.pkg`（DSL） | 当前工具链 0.1.20261104 使用新式包描述文件 |
 | `encode_png(img)` | `encode_png(img) raise PsdError` | 宽度为 0 时必须能报错 |
 | 外部直接构造 `PsdError` / `CompositeOptions` | 库内提供 `PsdError::bad_signature` 等构造器与 `CompositeOptions::make` | MoonBit 跨包不能构造 suberror 变体与 `pub struct` 字面量 |
-| `channel bytes` 包含蒙版 | 蒙版通道 (-2) 按蒙版矩形单独解码，不进入图层光栅 | 蒙版尺寸常与图层不同，混入图层解码会误报 `Truncated` |
+| `channel bytes` 包含蒙版 | 蒙版通道 (-2) 按蒙版矩形单独解码，不混入图层 RGBA | 蒙版尺寸常与图层不同，混入图层解码会误报 `Truncated` |
 | 缺 alpha 通道记 warning | 缺 alpha 默认 255，不记 warning | 属定义行为；缺 R/G/B 仍记 warning |
 
 ## 图层顺序与取整
@@ -124,7 +124,7 @@ PSD 的合并图像数据按**通道平面**存储（先整幅 R，再整幅 G�
 
 ## 已知限制
 
-- 支持 8/16 位、RGB/灰度/索引/CMYK；不支持 32 位、Lab、双色调、ICC 色彩管理。蒙版可导出但不参与合成。
+- 支持 8/16 位、RGB/灰度/索引/CMYK；不支持 32 位、Lab、双色调、ICC 色彩管理。像素蒙版参与合成；矢量蒙版、蒙版密度与羽化参数不参与。
 - CMYK 使用 `R = 255 - min(255, C + K)` 的朴素转换，不做 ICC 色彩管理；与 Photoshop/PIL 的乘法 K 结果可能有差异。
 - 分组只影响 `depth` 与展示，不参与像素合成（Photoshop 的分组本身不改变像素结果）。
 - 图层样式、调整层、智能对象、文字均不渲染。

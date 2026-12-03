@@ -21,7 +21,7 @@
 - 支持 8/16 位、RGB/灰度/索引/CMYK；不支持 32 位、Lab、双色调、ICC 色彩管理。
 - CMYK 用 `R = 255 - min(255, C + K)` 的纯数学转换，不做 ICC 色彩管理。
 - 不渲染图层样式、调整层、智能对象、文字。
-- 图层蒙版可解析、可导出，但不参与 `composite` 的像素合成。
+- 图层像素蒙版参与 `composite`（含启用/禁用与 flags bit2 反相）；矢量蒙版、蒙版密度与羽化参数不参与合成。
 - 除分辨率、alpha 名、ICC 与合并图像外，不做其他资源块的语义解析。
 
 ## 安装
@@ -105,7 +105,7 @@ error=BadSignature: # ps
 moon run cmd/main --target wasm-gc -- composite testdata/layers3.psd -o out/layers3_fast.png --fast
 ```
 
-默认画布背景由文件决定：有 alpha 通道时透明，否则不透明黑。需要固定背景时传 `--background RRGGBBAA`，例如 `--background 00000000` 强制透明底：
+默认画布背景：有启用的图层蒙版时为透明白（与 psd-tools 的默认背景一致）；否则有 alpha 通道时透明黑，否则不透明黑。需要固定背景时传 `--background RRGGBBAA`，例如 `--background 00000000` 强制透明底：
 
 ```bash
 moon run cmd/main --target wasm-gc -- composite testdata/outside.psd -o out/outside.png
@@ -193,7 +193,7 @@ wrote read_layers.png (32x32)
 | 通道压缩 | 原始 (0)、RLE (1)、ZIP (2)、ZIP-prediction (3) | ZIP 为自带 RFC 1950/1951 inflater；PSB 的 RLE 行计数为 4 字节；16 位预测按 u16 样本还原 |
 | 图层 | 普通像素层、分组 | 分组只影响 `depth`，不展开合成 |
 | 混合模式 | norm、mul、scrn、over、dark、lite、diff、lddg | 其余 key 回退 `norm` 并给 warning |
-| 图层属性 | 名称（luni 优先）、id、矩形、不透明度、可见性、剪贴、蒙版 | 蒙版可导出，不参与合成 |
+| 图层属性 | 名称（luni 优先）、id、矩形、不透明度、可见性、剪贴、蒙版 | 像素蒙版参与合成；矢量蒙版/密度/羽化不参与 |
 | 合并图像 | 读取并解码 | `merged_image()` / `composite_fast()`；`composite` 仍由图层重新计算 |
 | 图层顺序 | 记录自底向上 | 已用真实 `2layers.psd` 的合并图验证，`tools/verify_order.py` 可复跑 |
 | 输出 | RGBA8 → PNG（stored deflate） | 无滤波、无交错，CRC/Adler32 自校验 |

@@ -77,3 +77,77 @@ test "clip alpha scales source alpha" {
   )
   assert_eq(out, 0x00000000)
 }
+
+///|
+test "mask alpha samples the offset rect and inverts bit 2" {
+  let inverted = {
+    index: 0,
+    depth: 0,
+    name: "Masked",
+    id: 1,
+    rect: { top: 1, left: 1, bottom: 4, right: 4, },
+    blend_key: "norm",
+    opacity: 255,
+    visible: true,
+    clipping: 0,
+    channel_ids: [],
+    channels: [],
+    channel_data: [],
+    section: 0,
+    mask: Some({
+      rect: { top: 2, left: 2, bottom: 3, right: 3, },
+      default_color: 0,
+      flags: 4,
+    }),
+  }
+  let zero = { width: 1, height: 1, samples: [b'\x00'], }
+  // The stored sample is 0; flags bit 2 turns it into full coverage.
+  assert_eq(mask_alpha(inverted, Some(zero), 2, 2), 1.0)
+  // Outside the mask rect, the default colour is inverted the same way.
+  assert_eq(mask_alpha(inverted, Some(zero), 1, 1), 1.0)
+
+  let plain = {
+    index: 0,
+    depth: 0,
+    name: "Masked",
+    id: 1,
+    rect: { top: 1, left: 1, bottom: 4, right: 4, },
+    blend_key: "norm",
+    opacity: 255,
+    visible: true,
+    clipping: 0,
+    channel_ids: [],
+    channels: [],
+    channel_data: [],
+    section: 0,
+    mask: Some({
+      rect: { top: 2, left: 2, bottom: 3, right: 3, },
+      default_color: 0,
+      flags: 0,
+    }),
+  }
+  let half = { width: 1, height: 1, samples: [b'\x80'], }
+  assert_eq(mask_alpha(plain, Some(half), 2, 2), 128.0 / 255.0)
+  assert_eq(mask_alpha(plain, Some(half), 1, 1), 0.0)
+  let disabled = {
+    index: 0,
+    depth: 0,
+    name: "Masked",
+    id: 1,
+    rect: { top: 1, left: 1, bottom: 4, right: 4, },
+    blend_key: "norm",
+    opacity: 255,
+    visible: true,
+    clipping: 0,
+    channel_ids: [],
+    channels: [],
+    channel_data: [],
+    section: 0,
+    mask: Some({
+      rect: { top: 2, left: 2, bottom: 3, right: 3, },
+      default_color: 0,
+      flags: 2,
+    }),
+  }
+  assert_eq(mask_alpha(disabled, Some(zero), 2, 2), 1.0)
+}

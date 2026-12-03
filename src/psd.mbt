@@ -259,7 +259,23 @@ pub fn PsdFile::alpha_names(self : PsdFile) -> Array[String] {
 }
 
 ///|
+fn PsdFile::has_enabled_mask(self : PsdFile) -> Bool {
+  for layer in self.layer_list {
+    match layer.mask() {
+      Some(mask) => if mask.enabled() { return true }
+      None => ()
+    }
+  }
+  false
+}
+
+///|
 fn PsdFile::default_background(self : PsdFile) -> UInt32 {
+  if self.has_enabled_mask() {
+    // A pixel mask can expose the backdrop even when the file header has no
+    // alpha channel. Match psd-tools' default transparent-white backdrop.
+    return 0xFFFFFF00
+  }
   let has_alpha = if self.header.color_mode == 1 || self.header.color_mode == 2 {
     self.header.channels >= 2
   } else if self.header.color_mode == 4 {

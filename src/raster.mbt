@@ -53,17 +53,31 @@ fn decode_layer_channels(
   }
   for i in 0..<layer.channels.length() {
     let info = layer.channels[i]
-    if info.id < -1 {
+    if info.id < -2 {
       continue
     }
     let payload = layer.channel_data[i]
     if payload.length() < 2 {
       continue
     }
+    let mut cw = width
+    let mut ch = height
+    if info.id == -2 {
+      match layer.mask() {
+        Some(mask) => {
+          cw = mask.rect().width()
+          ch = mask.rect().height()
+        }
+        None => continue
+      }
+    }
+    if cw <= 0 || ch <= 0 {
+      continue
+    }
     let decoded = decode_channel_depth(
       payload,
-      width,
-      height,
+      cw,
+      ch,
       header.version,
       header.depth / 8,
     )
@@ -95,6 +109,13 @@ fn min_int(a : Int32, b : Int32) -> Int32 {
 }
 
 ///|
+/// A rasterised layer plus the decoded mask channel, when the layer has one.
+priv struct RasterizedLayer {
+  image : Rgba8Image
+  mask : ChannelData?
+}
+
+///|
 /// Rasterise one layer into its own rectangle-sized RGBA8 image.
 pub fn raster_layer(
   layer : Layer,
@@ -102,11 +123,23 @@ pub fn raster_layer(
   palette : Array[RGB8],
   warnings : Array[String],
 ) -> Rgba8Image raise PsdError {
+  raster_layer_with_mask(layer, header, palette, warnings).image
+}
+
+///|
+/// Rasterise a layer and decode its pixel mask into the same pass. The mask
+/// channel is stored at the mask rectangle's dimensions, not the layer's.
+fn raster_layer_with_mask(
+  layer : Layer,
+  header : Header,
+  palette : Array[RGB8],
+  warnings : Array[String],
+) -> RasterizedLayer raise PsdError {
   header.check_pixels()
   let width = layer.rect.width()
   let height = layer.rect.height()
   if width <= 0 || height <= 0 {
-    return Rgba8Image::new(0, 0, 0)
+    return { image: Rgba8Image::new(0, 0, 0), mask: None, }
   }
   let channels = decode_layer_channels(layer, header)
   let mut gray : ChannelData? = None
@@ -116,6 +149,7 @@ pub fn raster_layer(
   let mut blue : ChannelData? = None
   let mut black : ChannelData? = None
   let mut alpha : ChannelData? = None
+  let mut mask_data : ChannelData? = None
   for pair in channels {
     let (id, data) = pair
     match id {
@@ -129,6 +163,7 @@ pub fn raster_layer(
       2 => blue = Some(data)
       3 => black = Some(data)
       -1 => alpha = Some(data)
+      -2 => mask_data = Some(data)
       _ => ()
     }
   }
@@ -191,5 +226,5 @@ pub fn raster_layer(
       img.set(x, y, rgba(r, g, b, a))
     }
   }
-  img
+  { image: img, mask: mask_data, }
 }

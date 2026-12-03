@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.2
+
+- 修复图层像素蒙版不参与 `composite`：`raster_layer` 额外解码 channel id `-2` 的灰度
+  蒙版，`composite` 按蒙版矩形采样并把 `alpha *= mask_value / 255`；支持 flags bit2
+  反相、蒙版矩形与图层矩形不一致时的默认色填充，剪贴基底缓存也计入蒙版 alpha。
+- `masked.psd` 的 `(0,0)` 输出 `(255,255,255,0)`、`(5,5)` 输出 `(200,100,50,255)`；
+  与 psd-tools 1.27 `composite(ignore_preview=True)` 的 120 个像素逐通道一致
+  （容差 1），`composite_sha256` 已加入 `expected.json`。
+- 有启用蒙版的文档默认画布背景改为透明白，与 psd-tools 默认背景一致；无蒙版文档
+  保持原有的透明/不透明黑逻辑。
+- 测试 100 条（wasm-gc / js 双目标）；`tools/crosscheck.py` 覆盖 16 份样本，
+  全部通过。
+
 ## 0.3.1
 
 - 修复 `composite` 对未被图层覆盖区域的背景：默认按文档是否带 alpha 通道选择透明/不透明黑，

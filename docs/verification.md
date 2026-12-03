@@ -17,8 +17,8 @@ preferred_target = wasm-gc
 | `moon fmt --check` | exit 0 |
 | `moon check --target wasm-gc --deny-warn` | exit 0，0 警告 |
 | `moon build --target wasm-gc` | exit 0 |
-| `moon test --target wasm-gc` | **98 passed, 0 failed** |
-| `moon test --target js` | **98 passed, 0 failed** |
+| `moon test --target wasm-gc` | **100 passed, 0 failed** |
+| `moon test --target js` | **100 passed, 0 failed** |
 
 ## CLI 实测
 
@@ -102,6 +102,11 @@ all layer stacks matched
 - `indexed16.psd` 的索引样本按 16 位大端写入并在解码时归一化，调色板与
   `indexed8.psd` 相同；图层光栅化与默认合成均断言首像素 `(0,255,0)`、
   第 4 像素 `(255,0,253)`。
+- `masked.psd` 的像素蒙版参与 `composite`：`(0,0)` 为透明白 `(255,255,255,0)`，
+  `(5,5)` 为图层色 `(200,100,50,255)`；120 个像素与 psd-tools 1.27
+  `composite(ignore_preview=True)` 逐通道一致（容差 1，`differing_pixels=0`）。
+  psd-tools 的 `composite` 不应用蒙版 flags bit2（反相），因此反相位由
+  `src/composite_wbtest.mbt` 的单元测试覆盖，不以 psd-tools 作为该位的 oracle。
 - `outside.psd` 的图层矩形 `(100,100,104,104)` 完全落在 16×16 画布外；
   默认 `composite` 用合并图的背景初始化画布，角落为不透明黑 `(0,0,0,255)`，
   与 `--fast` 的合并图逐像素一致。显式 `--background 00000000` 可恢复透明底。
@@ -163,8 +168,8 @@ the authenticated user's username (LL728).
 
 打包与解包后的本地 `moon check` 均通过；但当前 mooncakes 登录账号是 `LL728`，
 与模块 owner `cp15695540483` 不一致，注册表拒绝发布。以上是 0.3.0 发布前的历史预演
-记录；用户已确认 0.1.0/0.2.0/0.3.0 均已发布到 mooncakes，实际 registry 状态以
-mooncakes 页面为准。
+记录；用户已确认 0.1.0/0.2.0/0.3.0/0.3.1 均已发布到 mooncakes，实际 registry 状态以
+mooncakes 页面为准。本轮 0.3.2 只做本地代码、样本与门禁验证，未执行 `moon publish`。
 
 ## 已知限制
 
@@ -173,8 +178,9 @@ mooncakes 页面为准。
 - 支持 8/16 位、RGB/灰度/索引/CMYK；不支持 32 位、Lab、双色调与 ICC 色彩管理。
 - CMYK 使用 `R = 255 - min(255, C + K)` 的纯数学转换，与 Photoshop/PIL 的乘法 K
   结果可能有差异。
-- 图层蒙版可解析、可导出，但不参与 `composite` 的像素合成。
+- 图层像素蒙版参与 `composite`（含启用/禁用与 flags bit2 反相）；矢量蒙版、
+  蒙版密度与羽化参数不参与合成。
 
 ## 日期
 
-2026-12-06
+2026-12-07

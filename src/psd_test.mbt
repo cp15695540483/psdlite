@@ -384,3 +384,16 @@ test "masked sample exposes a pixel mask" {
   assert_eq(image.get(5, 5), @src.rgba(255, 255, 255, 255))
   assert_eq(image.get(10, 9), @src.rgba(0, 0, 0, 255))
 }
+
+///|
+test "masked layer participates in composite" {
+  let psd = load("masked.psd")
+  // layer_image keeps the unmasked pixels; composite applies the pixel mask.
+  let layer = psd.layer_image(0)
+  assert_eq(layer.get(0, 0), @src.rgba(200, 100, 50, 255))
+  let image = psd.composite(@src.CompositeOptions::default())
+  assert_eq(image.get(0, 0), @src.rgba(255, 255, 255, 0))
+  assert_eq(image.get(5, 5), @src.rgba(200, 100, 50, 255))
+  assert_eq(image.get(3, 2), @src.rgba(200, 100, 50, 255))
+  assert_eq(image.get(11, 9), @src.rgba(255, 255, 255, 0))
+}

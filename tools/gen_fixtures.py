@@ -330,6 +330,7 @@ def composite(layers, width, height, background=(0, 0, 0, 0),
         key = layer["blend"] if layer["blend"] in BLEND_KEYS else "norm"
         top, left, bottom, right = layer["rect"]
         opacity = layer["opacity"]
+        mask = layer.get("mask")
         for y in range(bottom - top):
             cy = top + y
             if not (0 <= cy < height):
@@ -339,8 +340,20 @@ def composite(layers, width, height, background=(0, 0, 0, 0),
                 if not (0 <= cx < width):
                     continue
                 sr, sg, sb, sa = layer.get("rgba8", layer["rgba"])[y][x]
+                mask_value = 255
+                if mask is not None and not (mask.get("flags", 0) & 0x02):
+                    mt, ml, mb, mr = mask["rect"]
+                    mx, my = cx - ml, cy - mt
+                    if 0 <= mx < mr - ml and 0 <= my < mb - mt:
+                        mask_value = mask["rows"][my][mx]
+                    else:
+                        mask_value = mask.get("background", 0)
+                    if mask.get("flags", 0) & 0x04:
+                        mask_value = 255 - mask_value
                 dr, dg, db, da = canvas[cy][cx]
-                s = sa / 255.0 * (opacity / 255.0)
+                s = sa / 255.0 * (opacity / 255.0) * (mask_value / 255.0)
+                if s <= 0.0:
+                    continue
                 d = da / 255.0
                 ao = s + d * (1 - s)
                 out = []
@@ -780,15 +793,19 @@ def fixture_masked():
     mask = {"rect": (0, 0, h, w), "rows": mask_rows, "background": 0,
             "flags": 0, "compression": 1}
     layer = make_layer("Masked", (0, 0, h, w), rgba, layer_id=1, mask=mask)
-    canvas = composite([layer], w, h)
-    build_psd("masked.psd", 1, w, h, 3, [layer], [], canvas)
+    canvas = composite([layer], w, h, background=(255, 255, 255, 0))
+    build_psd("masked.psd", 1, w, h, 3, [layer], [], canvas, channels=4)
     flat = bytes(v for row in mask_rows for v in row)
     return {"width": w, "height": h, "depth": 8, "version": 1,
-            "color_mode": "RGB", "channels": 3,
+            "color_mode": "RGB", "channels": 4,
             "layers": [{"name": "Masked", "depth": 0, "id": 1,
                         "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
                         "opacity": 255, "visible": True, "blend_key": "norm",
                         "clipping": 0}],
+            "merged_sha256": rgba_sha256(canvas),
+            "composite_sha256": rgba_sha256(canvas),
+            "pixel_samples": [[0, 0, "ffffff00"],
+                              [5, 5, "c86432ff"]],
             "masks": {"0": {"bbox": [0, 0, w, h], "background_color": 0,
                             "sha256": hashlib.sha256(flat).hexdigest()}}}
 

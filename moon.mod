@@ -1,6 +1,6 @@
 name = "cp15695540483/psdlite"
 
-version = "0.3.1"
+version = "0.3.2"
 
 readme = "README.md"
 

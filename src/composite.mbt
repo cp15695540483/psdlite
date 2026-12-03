@@ -37,7 +37,9 @@ pub fn CompositeOptions::make(
 
 ///|
 /// Let `PsdFile::composite` pick the canvas background from the document:
-/// transparent when the image carries an alpha channel, opaque black otherwise.
+/// transparent white when an enabled layer mask can expose the backdrop,
+/// otherwise transparent when the image carries an alpha channel and opaque
+/// black otherwise.
 pub fn CompositeOptions::auto(
   respect_visibility : Bool,
   respect_clipping : Bool,
@@ -110,6 +112,11 @@ fn composite_pixel(
   let sg = ((src >> 16) & 0xFF).reinterpret_as_int().to_double() / 255.0
   let sb = ((src >> 8) & 0xFF).reinterpret_as_int().to_double() / 255.0
   let sa = sa0 * (opacity.to_double() / 255.0) * clip_alpha
+  if sa <= 0.0 {
+    // A fully transparent source must leave the destination untouched,
+    // including the RGB values of a transparent backdrop.
+    return dst
+  }
   let ad = da
   let ao = sa + ad * (1.0 - sa)
   let cr = mix(dr, sr, ad, sa, ao, key)
@@ -138,6 +145,43 @@ fn mix(
   } else {
     (as_ * cs2 + (1.0 - as_) * ad * cd) / ao
   }
+}
+
+///|
+/// Sample a layer's pixel mask at canvas coordinates. Pixels outside the mask
+/// rectangle use `LayerMask::default_color`; bit 2 of the flags inverts the
+/// stored samples. A missing or disabled mask contributes a factor of 1.0.
+fn mask_alpha(
+  layer : Layer,
+  mask_data : ChannelData?,
+  cx : Int32,
+  cy : Int32,
+) -> Double {
+  let mask = match layer.mask() {
+    Some(m) => m
+    None => return 1.0
+  }
+  if !mask.enabled() {
+    return 1.0
+  }
+  let data = match mask_data {
+    Some(d) => d
+    None => return 1.0
+  }
+  let mx = cx - mask.rect().left
+  let my = cy - mask.rect().top
+  let value = if mx >= 0 && mx < data.width && my >= 0 && my < data.height {
+    data.samples[my * data.width + mx].to_int()
+  } else {
+    mask.default_color()
+  }
+  let clamped = if value < 0 { 0 } else if value > 255 { 255 } else { value }
+  let final_value = if (mask.flags() & 0x04) != 0 {
+    255 - clamped
+  } else {
+    clamped
+  }
+  final_value.to_double() / 255.0
 }
 
 ///|
@@ -181,7 +225,8 @@ pub fn composite_layers(
       }
       effective_key = "norm"
     }
-    let img = raster_layer(layer, header, palette, warnings)
+    let raster = raster_layer_with_mask(layer, header, palette, warnings)
+    let img = raster.image
     if img.width <= 0 || img.height <= 0 {
       continue
     }
@@ -201,12 +246,13 @@ pub fn composite_layers(
         } else {
           1.0
         }
+        let alpha_factor = clip_alpha * mask_alpha(layer, raster.mask, cx, cy)
         let src = img.get(x, y)
         let dst = canvas.get(cx, cy)
         canvas.set(
           cx,
           cy,
-          composite_pixel(dst, src, layer.opacity, effective_key, clip_alpha),
+          composite_pixel(dst, src, layer.opacity, effective_key, alpha_factor),
         )
       }
     }
@@ -221,7 +267,9 @@ pub fn composite_layers(
           if cx < 0 || cx >= width {
             continue
           }
-          base_mask[cy * width + cx] = (img.get(x, y) & 0xFF).reinterpret_as_int()
+          let factor = mask_alpha(layer, raster.mask, cx, cy)
+          let a = (img.get(x, y) & 0xFF).reinterpret_as_int().to_double()
+          base_mask[cy * width + cx] = (a * factor).round().to_int()
         }
       }
       has_base = true
