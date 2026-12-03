@@ -178,26 +178,14 @@ _SRGB_DESC = b"sRGB"
 
 
 def srgb_profile_bytes():
-    body = (
-        b"\x00" * 12  # profile size, filled in below
-        + b"mntr"
-        + b"RGB "
-        + b"XYZ "
-        + b"\x00" * 12
-        + b"acsp"
-        + b"\x00" * 8
-        + b"\x00" * 4
-        + b"\x00" * 4
-        + b"\x00" * 4
-        + b"\x00" * 4
-        + b"\x00" * 4
-        + b"\x00" * 4
-        + b"\x00" * 4
-        + b"\x00" * 4
-        + b"\x00" * 4  # 128-byte header
-        + b"\x00\x00\x00\x00"  # tag count 0
-    )
-    return (len(body)).to_bytes(4, "big") + body[4:]
+    """No ICC payload.
+
+    The fixture set must be byte-identical on every machine. Generating an sRGB
+    profile through Pillow/lcms makes the sample depend on whether Pillow is
+    installed, and a hand-rolled profile is not parseable by psd-tools, so the
+    sample carries no ICC resource at all.
+    """
+    return b""
 
 
 def resolution_info(dpi=72):
