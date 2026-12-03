@@ -105,20 +105,52 @@ def sample_bytes(values, depth):
     return bytes(values)
 
 
+def _adler32(data):
+    a, b = 1, 0
+    for byte in data:
+        a = (a + byte) % 65521
+        b = (b + a) % 65521
+    return (b << 16) | a
+
+
+def deflate_stored(data):
+    """Deterministic zlib stream built from stored deflate blocks.
+
+    Python zlib.compress depends on the linked zlib build, which made the
+    fixtures differ between Windows and the CI runner. Stored blocks are
+    byte-identical everywhere; fixed/dynamic Huffman decode is covered by
+    src/inflate_wbtest.mbt instead.
+    """
+    out = bytearray()
+    out += b"\x78\x01"
+    n = len(data)
+    pos = 0
+    while True:
+        chunk = data[pos:pos + 65535]
+        pos += len(chunk)
+        final = 1 if pos >= n else 0
+        out.append(final)
+        ln = len(chunk)
+        out += struct.pack("<H", ln)
+        out += struct.pack("<H", ln ^ 0xFFFF)
+        out += chunk
+        if pos >= n:
+            break
+    out += struct.pack(">I", _adler32(data))
+    return bytes(out)
+
 def channel_payload(rows, compression, version, depth=8):
     flat = b"".join(sample_bytes(r, depth) for r in rows)
     if compression == 0:
         return u16(0) + flat
     if compression == 2:
-        import zlib as _zlib
 
-        return u16(2) + _zlib.compress(flat)
+        return u16(2) + deflate_stored(flat)
     if compression == 3:
-        import zlib as _zlib
 
         payload = predicted16(flat, len(rows[0])) if depth == 16 else (
             predicted(flat, len(rows[0])))
-        return u16(3) + _zlib.compress(payload)
+        return u16(3) + deflate_stored(payload)
     counts = [packbits(sample_bytes(r, depth)) for r in rows]
     width = 2 if version == 1 else 4
     header = b"".join(be("H" if width == 2 else "I", len(r)) for r in counts)
@@ -286,13 +318,12 @@ def build_psd(filename, version, width, height, color_mode, records,
     if merged_compression == 0:
         data += u16(0) + bytes(flat)
     else:
-        import zlib as _zlib
 
         payload = bytes(flat)
         if merged_compression == 3:
             payload = (predicted16(payload, width) if depth == 16 else
                        predicted(payload, width))
-        data += u16(merged_compression) + _zlib.compress(payload)
+        data += u16(merged_compression) + deflate_stored(payload)
     path = os.path.join(TESTDATA, filename)
     with open(path, "wb") as fp:
         fp.write(data)
