@@ -273,3 +273,25 @@ test "flat sample exposes the merged image" {
   let fast = psd.composite_fast()
   assert_eq(fast.get(19, 11), merged.get(19, 11))
 }
+
+///|
+test "masked sample exposes a pixel mask" {
+  let psd = load("masked.psd")
+  let layer = psd.layers()[0]
+  let mask = match layer.mask() {
+    Some(m) => m
+    None => abort("masked.psd layer has no mask")
+  }
+  assert_eq(mask.rect().width(), 12)
+  assert_eq(mask.rect().height(), 10)
+  assert_eq(mask.default_color(), 0)
+  assert_eq(mask.flags(), 0)
+  assert_true(mask.enabled())
+  let image = match psd.mask_image(0) {
+    Some(img) => img
+    None => abort("mask channel missing")
+  }
+  assert_eq(image.get(0, 0), @src.rgba(0, 0, 0, 255))
+  assert_eq(image.get(5, 5), @src.rgba(255, 255, 255, 255))
+  assert_eq(image.get(10, 9), @src.rgba(0, 0, 0, 255))
+}

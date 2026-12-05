@@ -146,6 +146,26 @@ def main():
                     if digest != per_layer[key]:
                         problems.append("layer[%d].channel[%s] %s != %s" % (
                             li, key, digest, per_layer[key]))
+        if "masks" in want:
+            for li, layer in enumerate(psd._layers):
+                spec = want["masks"].get(str(li))
+                if not spec:
+                    continue
+                mask = layer.mask
+                if mask is None:
+                    problems.append("layer[%d] has no mask" % li)
+                    continue
+                if list(mask.bbox) != spec["bbox"]:
+                    problems.append("layer[%d].mask bbox %r != %r" % (
+                        li, list(mask.bbox), spec["bbox"]))
+                if mask.background_color != spec["background_color"]:
+                    problems.append("layer[%d].mask background %r != %r" % (
+                        li, mask.background_color, spec["background_color"]))
+                image = mask.topil()
+                digest = hashlib.sha256(image.tobytes()).hexdigest()
+                if digest != spec["sha256"]:
+                    problems.append("layer[%d].mask %s != %s" % (
+                        li, digest, spec["sha256"]))
         if "merged_sha256" in want:
             digest = hashlib.sha256(merged_rgba(psd)).hexdigest()
             if digest != want["merged_sha256"]:

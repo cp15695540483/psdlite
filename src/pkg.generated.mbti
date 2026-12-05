@@ -125,12 +125,23 @@ pub struct Layer {
   channel_ids : Array[Int32]
   // private fields
 }
+pub fn Layer::mask(Self) -> LayerMask?
 
 pub struct LayerInfo {
   layers : Array[Layer]
   has_merged_alpha : Bool
   warnings : Array[String]
 }
+
+pub struct LayerMask {
+  rect : Rect
+  default_color : Int32
+  flags : Int32
+}
+pub fn LayerMask::default_color(Self) -> Int32
+pub fn LayerMask::enabled(Self) -> Bool
+pub fn LayerMask::flags(Self) -> Int32
+pub fn LayerMask::rect(Self) -> Rect
 
 pub struct PsdFile {
   // private fields
@@ -145,6 +156,7 @@ pub fn PsdFile::header(Self) -> Header
 pub fn PsdFile::icc_bytes(Self) -> Int32
 pub fn PsdFile::layer_image(Self, Int32) -> Rgba8Image raise PsdError
 pub fn PsdFile::layers(Self) -> Array[Layer]
+pub fn PsdFile::mask_image(Self, Int32) -> Rgba8Image? raise PsdError
 pub fn PsdFile::merged_image(Self) -> Rgba8Image?
 pub fn PsdFile::resolution_text(Self) -> String
 pub fn PsdFile::resource_count(Self) -> Int32

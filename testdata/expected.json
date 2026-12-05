@@ -198,6 +198,44 @@
     ],
     "width": 32
   },
+  "masked.psd": {
+    "channels": 3,
+    "color_mode": "RGB",
+    "composite_sha256": "7156be1d55167d4e487e66707dd9eae973c79cc4ee3a59d7fdf0d0b745287a2f",
+    "depth": 8,
+    "height": 10,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Masked",
+        "opacity": 255,
+        "rect": {
+          "bottom": 10,
+          "left": 0,
+          "right": 12,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "masks": {
+      "0": {
+        "background_color": 0,
+        "bbox": [
+          0,
+          0,
+          12,
+          10
+        ],
+        "sha256": "60358adbb7c60058381df8b9bcc98f3d2c3dc96ba86bfff860c88b8b5fcf70a2"
+      }
+    },
+    "version": 1,
+    "width": 12
+  },
   "psb8.psb": {
     "channels": 3,
     "color_mode": "RGB",

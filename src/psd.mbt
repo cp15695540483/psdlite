@@ -266,6 +266,48 @@ pub fn PsdFile::composite_fast(self : PsdFile) -> Rgba8Image raise PsdError {
 }
 
 ///|
+/// Decode the layer's pixel mask (channel id -2) as an opaque grayscale image,
+/// sized by the mask rectangle. Returns `None` when the layer has no mask.
+pub fn PsdFile::mask_image(
+  self : PsdFile,
+  index : Int32,
+) -> Rgba8Image? raise PsdError {
+  if index < 0 || index >= self.layer_list.length() {
+    raise InvalidValue("layer index", index)
+  }
+  let layer = self.layer_list[index]
+  let mask = match layer.mask() {
+    Some(m) => m
+    None => return None
+  }
+  let width = mask.rect().width()
+  let height = mask.rect().height()
+  if width <= 0 || height <= 0 {
+    return None
+  }
+  self.header.check_pixels()
+  for i in 0..<layer.channels.length() {
+    if layer.channels[i].id == -2 {
+      let data = decode_channel(
+        layer.channel_data[i],
+        width,
+        height,
+        self.header.version,
+      )
+      let image = Rgba8Image::new(width, height, 0x000000FF)
+      for y in 0..<height {
+        for x in 0..<width {
+          let v = data.samples[y * width + x].to_int()
+          image.set(x, y, rgba(v, v, v, 255))
+        }
+      }
+      return Some(image)
+    }
+  }
+  None
+}
+
+///|
 pub fn PsdFile::layer_image(
   self : PsdFile,
   index : Int32,

@@ -104,7 +104,7 @@ def channel_payload(rows, compression, version):
 
 def make_layer(name, rect, rgba, blend="norm", opacity=255, visible=True,
                clipping=0, layer_id=0, section=0, compression=0,
-               channel_ids=None, luni=None):
+               channel_ids=None, luni=None, mask=None):
     """rgba: list of rows of (r, g, b, a)."""
     if channel_ids is None:
         channel_ids = [0, 1, 2]
@@ -121,24 +121,30 @@ def make_layer(name, rect, rgba, blend="norm", opacity=255, visible=True,
         "section": section,
         "compression": compression,
         "channel_ids": channel_ids,
+        "mask": mask,
     }
 
 
 def layer_record(layer, version):
     top, left, bottom, right = layer["rect"]
     rows_by_channel = {}
+    channel_ids = list(layer["channel_ids"])
+    mask = layer.get("mask")
+    if mask is not None:
+        channel_ids = [-2] + channel_ids
     if layer["rgba"]:
-        h = bottom - top
-        w = right - left
-        for cid in layer["channel_ids"]:
-            if cid == -1:
+        for cid in channel_ids:
+            if cid == -2:
+                rows = mask["rows"]
+                compression = mask.get("compression", 0)
+            elif cid == -1:
                 rows = [[px[3] for px in row] for row in layer["rgba"]]
+                compression = layer["compression"]
             else:
                 idx = cid if cid >= 0 else 0
                 rows = [[px[idx] for px in row] for row in layer["rgba"]]
-            rows_by_channel[cid] = channel_payload(
-                rows, layer["compression"], version
-            )
+                compression = layer["compression"]
+            rows_by_channel[cid] = channel_payload(rows, compression, version)
     rec = i32(top) + i32(left) + i32(bottom) + i32(right)
     rec += u16(len(rows_by_channel))
     for cid, payload in rows_by_channel.items():
@@ -147,7 +153,15 @@ def layer_record(layer, version):
     rec += b"8BIM" + key.encode("ascii")
     flags = 0 if layer["visible"] else 0x02
     rec += bytes([layer["opacity"], layer["clipping"], flags, 0])
-    extra = u32(0) + u32(0)  # mask data, blending ranges
+    if mask is not None:
+        mt, ml, mb, mr = mask["rect"]
+        body = (i32(mt) + i32(ml) + i32(mb) + i32(mr)
+                + bytes([mask.get("background", 0), mask.get("flags", 0)])
+                + b"\x00\x00")
+        extra = u32(len(body)) + body
+    else:
+        extra = u32(0)
+    extra += u32(0)  # blending ranges
     extra += pascal(layer["name"], 4)
     if layer["luni"] is not None:
         text = layer["luni"].encode("utf-16-be")
@@ -537,6 +551,28 @@ def fixture_flat():
                                "%02x%02x%02x%02x" % rgba[h - 1][w - 1]]]}
 
 
+def fixture_masked():
+    w, h = 12, 10
+    rgba = rows_from(lambda x, y: (200, 100, 50, 255), w, h)
+    mask_rows = [[255 if 3 <= x < 9 and 2 <= y < 8 else 0
+                  for x in range(w)] for y in range(h)]
+    mask = {"rect": (0, 0, h, w), "rows": mask_rows, "background": 0,
+            "flags": 0, "compression": 1}
+    layer = make_layer("Masked", (0, 0, h, w), rgba, layer_id=1, mask=mask)
+    canvas = composite([layer], w, h)
+    build_psd("masked.psd", 1, w, h, 3, [layer], [], canvas)
+    flat = bytes(v for row in mask_rows for v in row)
+    return {"width": w, "height": h, "depth": 8, "version": 1,
+            "color_mode": "RGB", "channels": 3,
+            "layers": [{"name": "Masked", "depth": 0, "id": 1,
+                        "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                        "opacity": 255, "visible": True, "blend_key": "norm",
+                        "clipping": 0}],
+            "masks": {"0": {"bbox": [0, 0, w, h], "background_color": 0,
+                            "sha256": hashlib.sha256(flat).hexdigest()}},
+            "composite_sha256": rgba_sha256(canvas)}
+
+
 def fixture_unknown_res():
     w, h = 16, 16
     px = rows_from(lambda x, y: (x * 8, y * 8, 128, 255), w, h)
@@ -565,6 +601,7 @@ def main():
         ("zippred8.psd", fixture_zip_prediction),
         ("unknown_res.psd", fixture_unknown_res),
         ("flat.psd", fixture_flat),
+        ("masked.psd", fixture_masked),
     ]
     expected = {}
     for filename, builder in builders:

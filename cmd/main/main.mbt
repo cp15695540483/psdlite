@@ -189,8 +189,16 @@ fn layer_command(args : ArrayView[String]) -> Unit raise @psdlite.PsdError {
     Some(v) => v
     None => raise usage()
   }
+  let want_mask = find_flag(args, "--mask")
   let psd = @psdlite.PsdFile::from_file(path)
-  let img = psd.layer_image(index)
+  let img = if want_mask {
+    match psd.mask_image(index) {
+      Some(mask) => mask
+      None => raise @psdlite.PsdError::invalid_value("layer has no mask", index)
+    }
+  } else {
+    psd.layer_image(index)
+  }
   write_png(out, img)
 }
 
