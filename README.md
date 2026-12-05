@@ -3,7 +3,9 @@
 [![CI](https://github.com/cp15695540483/psdlite/actions/workflows/ci.yml/badge.svg)](https://github.com/cp15695540483/psdlite/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-纯 MoonBit 实现的 PSD/PSB **只读**解析库，零 FFI、零第三方解码依赖：自己读文件头、图层、通道，自己做 RLE 解码、图层合成和 PNG 编码（stored deflate）。
+纯 MoonBit 实现的 PSD/PSB **只读**解析库：自己读文件头、图层、通道，自己做 RLE 解码、图层合成和 PNG 编码（stored deflate），零 FFI、零第三方解码依赖。
+
+依赖说明：唯一的依赖是官方扩展库 `moonbitlang/x`，只用于文件 IO（`read_file_to_bytes` / `write_bytes_to_file`）；解析、解压、合成与 PNG 编码链路不依赖任何第三方库，也不调用任何 C 代码。
 
 ## 目标
 
