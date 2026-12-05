@@ -1,6 +1,6 @@
 # PSD/PSB 格式实现备忘
 
-记录手册第 5 节 R1–R3 的实测结论，以及实现中与手册文字不一致、需要后续维护者知道的地方。
+记录格式实测结论，以及实现中与常见文档不一致、需要后续维护者知道的地方。
 
 ## R1：PSB 的 RLE 行字节计数宽度
 
@@ -36,11 +36,22 @@ version=1（PSD）→ `H`（2 字节），version=2（PSB）→ `I`（4 字节�
 
 注意 `moonbitlang/x@0.5.9` 的 fs 在 js 目标编译会缺 `io.UnexpectedEof` / `os_error.from_errno`，因此 `moon.mod` 固定在 `0.5.0`。
 
-## `lsct` 分组语义与手册相反
+## R4：ZIP 压缩通道（compression 2/3）
 
-手册 F5 写「`1/2` 开分组、`3` 结束」，但 Photoshop/psd-tools 的真实语义是 **`3` = 分组头（BOUNDING_SECTION_DIVIDER），`1/2` = 分组结束**。`testdata/layers3.psd` 采用真实语义以便与 psd-tools 对拍。
+- **compression = 2**：2 字节压缩字之后是一条完整 zlib 流（RFC 1950），解压输出即通道样本。
+- **compression = 3**：同一条 zlib 流，解压后每行是**水平差分**（TIFF Predictor 2）：
+  `raw[i] = (delta[i] + raw[i-1]) & 0xFF`，行首 `previous = 0`。
+  **没有 PNG 的 filter 字节**，也不是 `None/Sub/Up/Average/Paeth` 五选一。
+- 依据：psd-tools 1.27 `compression/__init__.py` 的 `decode_prediction()` 对 8 位执行
+  `_delta_decode()`（`np.cumsum(rows, axis=1)`）；`zippred8.psd` 的通道 SHA-256 与
+  psd-tools 解出的字节完全一致。
+- Adler-32 不校验；输出长度由调用方按 `width × height` 严格约束。
 
-实现做了双约定兼容：扫描记录中第一个分节标记，若为 `3` 按真实语义（3 开、1/2 闭）；若为 `1/2` 按手册语义。这样既能读真实文件，也能读按手册构造的文件。
+## `lsct` 分组语义与常见误读相反
+
+常见文档写「`1/2` 开分组、`3` 结束」，但 Photoshop/psd-tools 的真实语义是 **`3` = 分组头（BOUNDING_SECTION_DIVIDER），`1/2` = 分组结束**。`testdata/layers3.psd` 采用真实语义以便与 psd-tools 对拍。
+
+实现做了双约定兼容：扫描记录中第一个分节标记，若为 `3` 按真实语义（3 开、1/2 闭）；若为 `1/2` 按该误读约定。这样既能读真实文件，也能读按手册构造的文件。
 
 ## PSB 与 psd-tools 的验收边界
 
@@ -55,20 +66,20 @@ psd-tools 1.27 的 `psd/header.py` 只支持 32 位尺寸（`HII`），**完全�
 
 PSD 的合并图像数据按**通道平面**存储（先整幅 R，再整幅 G…），不是逐像素交错。初版样本生成器写成交错，导致 psd-tools 预览像素全错；现已修正。图层记录顺序为 top-down，合成从数组末尾（最底层）向上叠。
 
-## 与手册的必要适配
+## 实现取舍
 
-| 手册 | 实际实现 | 原因 |
+| 外部约定 | 实际实现 | 原因 |
 |---|---|---|
 | `moon fmt --check --target wasm-gc` | `moon fmt --check` | 当前 moon 0.1.20261104 的 `fmt` 不接受 `--target`，会直接报参数错误 |
 | `moon.pkg.json` | `moon.pkg`（DSL） | 当前工具链 0.1.20261104 使用新式包描述文件 |
-| `encode_png(img)` | `encode_png(img) raise PsdError` | T9 要求宽度为 0 时报错，必须能抛错 |
+| `encode_png(img)` | `encode_png(img) raise PsdError` | 宽度为 0 时必须能报错 |
 | 外部直接构造 `PsdError` / `CompositeOptions` | 库内提供 `PsdError::bad_signature` 等构造器与 `CompositeOptions::make` | MoonBit 跨包不能构造 suberror 变体与 `pub struct` 字面量 |
 | `channel bytes` 包含蒙版 | 跳过 channel id < -1 的蒙版通道 | 蒙版尺寸可与图层不同，强行解码会误报 `Truncated`；蒙版不在 v1 范围内 |
 | 缺 alpha 通道记 warning | 缺 alpha 默认 255，不记 warning | 属定义行为；缺 R/G/B 仍记 warning |
 
 ## 已知限制
 
-- 只支持 8 位、RGB/灰度/索引色；ZIP 压缩通道报 `UnsupportedFeature("zip channel")`。
+- 只支持 8 位、RGB/灰度/索引色；蒙版通道仍跳过。
 - 分组只影响 `depth` 与展示，不参与像素合成（Photoshop 的分组本身不改变像素结果）。
 - 图层样式、蒙版、调整层、智能对象、文字均不渲染。
 - 图层顺序假设：层记录自顶向下，合成从数组末尾向前累加。**该假设未经真实 Photoshop 文件验证**——所有测试样本由 tools/gen_fixtures.py 以同样的顺序假设生成，因此单元测试无法证伪。若拿到真实文件，应先核对这一点。

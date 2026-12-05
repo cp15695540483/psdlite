@@ -161,15 +161,13 @@ test "unknown resource warns" {
 }
 
 ///|
-test "zip channel rejected during composite" {
+test "zip channel composites" {
   let psd = load("zipchannel.psd")
-  let outcome = try {
-    ignore(psd.composite(@src.CompositeOptions::default()))
-    "none"
-  } catch {
-    e => e.name()
-  }
-  assert_eq(outcome, "UnsupportedFeature")
+  let image = psd.composite(@src.CompositeOptions::default())
+  assert_eq(image.width, 8)
+  assert_eq(image.height, 8)
+  assert_eq(image.get(0, 0), @src.rgba(0, 0, 60, 255))
+  assert_eq(image.get(7, 7), @src.rgba(140, 140, 60, 255))
 }
 
 ///|

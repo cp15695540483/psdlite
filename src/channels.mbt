@@ -74,7 +74,23 @@ pub fn decode_channel_with(
       r.skip(counts[row])
     }
   } else if compression == 2 || compression == 3 {
-    raise UnsupportedFeature("zip channel")
+    // R4 (docs/format-notes.md): zlib stream; compression 3 additionally
+    // stores each row as horizontal deltas (TIFF Predictor 2), not PNG filters.
+    let expected = width * height
+    let compressed = r.read_bytes(r.remaining())
+    let raw = inflate_zlib(compressed, expected)
+    if raw.length() != expected {
+      raise InvalidValue("zip channel length", raw.length())
+    }
+    if compression == 2 {
+      for b in raw {
+        samples.push(b)
+      }
+    } else {
+      for b in undo_prediction(raw, width, height) {
+        samples.push(b)
+      }
+    }
   } else {
     raise InvalidValue("compression", 0)
   }

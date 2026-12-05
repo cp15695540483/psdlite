@@ -80,6 +80,16 @@ def channel_payload(rows, compression, version):
         import zlib as _zlib
 
         return u16(2) + _zlib.compress(flat)
+    if compression == 3:
+        import zlib as _zlib
+
+        delta = bytearray()
+        for row in rows:
+            previous = 0
+            for value in row:
+                delta.append((value - previous) & 0xFF)
+                previous = value
+        return u16(3) + _zlib.compress(bytes(delta))
     counts = [packbits(r) for r in rows]
     width = 2 if version == 1 else 4
     header = b"".join(be("H" if width == 2 else "I", len(r)) for r in counts)
@@ -352,7 +362,7 @@ def fixture_rle8():
              "opacity": 255, "visible": True, "blend_key": "norm", "clipping": 0},
         ],
         "composite_sha256": rgba_sha256(canvas),
-        "channel_sha256": {"0": channels_sha(base), "1": channels_sha(tint)},
+        "channel_sha256": {"0": channels_sha(tint), "1": channels_sha(base)},
         "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % canvas[0][0]],
                           [20, 20, "%02x%02x%02x%02x" % canvas[20][20]]],
     }
@@ -459,7 +469,36 @@ def fixture_zip():
                         "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
                         "opacity": 255, "visible": True, "blend_key": "norm",
                         "clipping": 0}],
-            "expect_error": "UnsupportedFeature"}
+            "composite_sha256": rgba_sha256(px),
+            "channel_sha256": {"0": channels_sha(px)},
+            "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % px[0][0]],
+                              [w - 1, h - 1, "%02x%02x%02x%02x" % px[h - 1][w - 1]]]}
+
+
+def fixture_zip_prediction():
+    w, h = 16, 12
+    base = rows_from(lambda x, y: ((x * 9 + y) % 256, (y * 7) % 256, 40, 255), w, h)
+    tint = rows_from(lambda x, y: (250, 30, (x * 5) % 256, 180), 8, 6)
+    l1 = make_layer("Base", (0, 0, h, w), base, layer_id=1, compression=3)
+    l2 = make_layer("Tint", (3, 4, 9, 12), tint, layer_id=2, compression=3,
+                    channel_ids=[0, 1, 2, -1])
+    canvas = composite([l2, l1], w, h)
+    build_psd("zippred8.psd", 1, w, h, 3, [l2, l1], [], canvas)
+    return {"width": w, "height": h, "depth": 8, "version": 1,
+            "color_mode": "RGB", "channels": 3,
+            "layers": [{"name": "Tint", "depth": 0, "id": 2,
+                        "rect": {"top": 3, "left": 4, "bottom": 9, "right": 12},
+                        "opacity": 255, "visible": True, "blend_key": "norm",
+                        "clipping": 0},
+                       {"name": "Base", "depth": 0, "id": 1,
+                        "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                        "opacity": 255, "visible": True, "blend_key": "norm",
+                        "clipping": 0}],
+            "composite_sha256": rgba_sha256(canvas),
+            "channel_sha256": {"0": channels_sha(tint),
+                               "1": channels_sha(base)},
+            "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % canvas[0][0]],
+                              [9, 10, "%02x%02x%02x%02x" % canvas[9][10]]]}
 
 
 def fixture_unknown_res():
@@ -487,6 +526,7 @@ def main():
         ("blend.psd", fixture_blend),
         ("psb8.psb", fixture_psb8),
         ("zipchannel.psd", fixture_zip),
+        ("zippred8.psd", fixture_zip_prediction),
         ("unknown_res.psd", fixture_unknown_res),
     ]
     expected = {}
