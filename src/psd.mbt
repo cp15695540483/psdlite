@@ -7,10 +7,11 @@ pub struct PsdFile {
   priv layer_list : Array[Layer]
   priv warn : Array[String]
   priv merged_alpha : Bool
+  priv merged_rgba : Rgba8Image?
 }
 
 ///|
-/// Parse a whole document from memory. The Image Data Section is skipped.
+/// Parse a whole document from memory, including the merged Image Data Section.
 pub fn PsdFile::from_bytes(bytes : Bytes) -> PsdFile raise PsdError {
   let r = ByteReader::new(bytes)
   let header = parse_header(r)
@@ -24,6 +25,21 @@ pub fn PsdFile::from_bytes(bytes : Bytes) -> PsdFile raise PsdError {
   for w in layer_info.warnings {
     warn.push(w)
   }
+  let merged_rgba = if r.remaining() >= 2 {
+    let supported = try {
+      header.check_pixels()
+      true
+    } catch {
+      _ => false
+    }
+    if supported {
+      Some(parse_merged_image(r, header, color_mode_data.palette))
+    } else {
+      None
+    }
+  } else {
+    None
+  }
   {
     header,
     color_mode_data,
@@ -31,7 +47,136 @@ pub fn PsdFile::from_bytes(bytes : Bytes) -> PsdFile raise PsdError {
     resources,
     warn,
     merged_alpha: layer_info.has_merged_alpha,
+    merged_rgba,
   }
+}
+
+///|
+/// Decode the merged image planes. The section starts with the compression
+/// word; ZIP data covers all channel planes as one stream, so prediction is
+/// undone over `height * channels` rows of `width` bytes.
+fn decode_merged_samples(
+  r : ByteReader,
+  header : Header,
+) -> Array[Byte] raise PsdError {
+  let compression = r.read_u16()
+  let plane = header.width * header.height
+  let rows = header.height * header.channels
+  let total = plane * header.channels
+  if plane < 0 || total < 0 {
+    raise InvalidValue("merged size", total)
+  }
+  let out : Array[Byte] = []
+  if compression == 0 {
+    for b in r.read_bytes(total) {
+      out.push(b)
+    }
+  } else if compression == 1 {
+    let counts : Array[Int32] = []
+    let mut sum = 0
+    for _ in 0..<rows {
+      let c = if header.version == 2 { r.read_u32() } else { r.read_u16() }
+      counts.push(c)
+      sum = sum + c
+    }
+    if sum > r.remaining() {
+      raise InvalidValue("merged rle counts", r.pos)
+    }
+    for row in 0..<rows {
+      let start = r.pos
+      let row_bytes = r.peek(start, start + counts[row])
+      for b in decode_rle_row(row_bytes, header.width, row) {
+        out.push(b)
+      }
+      r.skip(counts[row])
+    }
+  } else if compression == 2 || compression == 3 {
+    let compressed = r.read_bytes(r.remaining())
+    let raw = inflate_zlib(compressed, total)
+    if raw.length() != total {
+      raise InvalidValue("merged image length", raw.length())
+    }
+    if compression == 2 {
+      for b in raw {
+        out.push(b)
+      }
+    } else {
+      for b in undo_prediction(raw, header.width, rows) {
+        out.push(b)
+      }
+    }
+  } else {
+    raise InvalidValue("compression", compression)
+  }
+  if out.length() != total {
+    raise InvalidValue("merged image length", out.length())
+  }
+  out
+}
+
+///|
+fn merged_image_from(
+  samples : Array[Byte],
+  header : Header,
+  palette : Array[RGB8],
+) -> Rgba8Image {
+  let width = header.width
+  let height = header.height
+  let plane = width * height
+  let image = Rgba8Image::new(width, height, 0x000000FF)
+  let alpha_plane = if header.color_mode == 1 {
+    if header.channels >= 2 {
+      1
+    } else {
+      -1
+    }
+  } else if header.channels >= 4 {
+    3
+  } else {
+    -1
+  }
+  for y in 0..<height {
+    for x in 0..<width {
+      let i = y * width + x
+      let mut r = 0
+      let mut g = 0
+      let mut b = 0
+      if header.color_mode == 3 {
+        r = samples[i].to_int()
+        g = samples[plane + i].to_int()
+        b = samples[2 * plane + i].to_int()
+      } else if header.color_mode == 1 {
+        let v = samples[i].to_int()
+        r = v
+        g = v
+        b = v
+      } else {
+        let idx = samples[i].to_int()
+        if idx < palette.length() {
+          r = palette[idx].r
+          g = palette[idx].g
+          b = palette[idx].b
+        }
+      }
+      let a = if alpha_plane >= 0 {
+        samples[alpha_plane * plane + i].to_int()
+      } else {
+        255
+      }
+      image.set(x, y, rgba(r, g, b, a))
+    }
+  }
+  image
+}
+
+///|
+fn parse_merged_image(
+  r : ByteReader,
+  header : Header,
+  palette : Array[RGB8],
+) -> Rgba8Image raise PsdError {
+  header.check_pixels()
+  merged_image_from(decode_merged_samples(r, header), header, palette)
 }
 
 ///|
@@ -101,6 +246,23 @@ pub fn PsdFile::composite(
     opts,
     self.warn,
   )
+}
+
+///|
+/// The merged image Photoshop stored, when the section is present and the
+/// document is 8-bit RGB/Grayscale/Indexed.
+pub fn PsdFile::merged_image(self : PsdFile) -> Rgba8Image? {
+  self.merged_rgba
+}
+
+///|
+/// Return the stored merged image when available, otherwise composite layers.
+/// Composite options do not apply to the stored image.
+pub fn PsdFile::composite_fast(self : PsdFile) -> Rgba8Image raise PsdError {
+  match self.merged_rgba {
+    Some(image) => image
+    None => self.composite(CompositeOptions::default())
+  }
 }
 
 ///|

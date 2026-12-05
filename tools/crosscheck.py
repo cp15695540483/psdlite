@@ -65,6 +65,31 @@ def compare_layers(expected, actual):
     return problems
 
 
+def merged_rgba(psd):
+    header = psd._record.header
+    planes = psd._record.image_data.get_data(header, split=True)
+    width, height = header.width, header.height
+    out = bytearray()
+    for y in range(height):
+        for x in range(width):
+            i = y * width + x
+            if psd.color_mode.name == "RGB":
+                r, g, b = planes[0][i], planes[1][i], planes[2][i]
+            elif psd.color_mode.name == "Grayscale":
+                r = g = b = planes[0][i]
+            else:
+                palette = psd._record.color_mode_data.data
+                index = planes[0][i] * 3
+                r, g, b = palette[index:index + 3]
+            alpha = 255
+            if psd.color_mode.name == "RGB" and len(planes) >= 4:
+                alpha = planes[3][i]
+            elif psd.color_mode.name == "Grayscale" and len(planes) >= 2:
+                alpha = planes[1][i]
+            out.extend((r, g, b, alpha))
+    return bytes(out)
+
+
 def composite_rgba(image):
     if image.mode != "RGBA":
         image = image.convert("RGBA")
@@ -121,6 +146,10 @@ def main():
                     if digest != per_layer[key]:
                         problems.append("layer[%d].channel[%s] %s != %s" % (
                             li, key, digest, per_layer[key]))
+        if "merged_sha256" in want:
+            digest = hashlib.sha256(merged_rgba(psd)).hexdigest()
+            if digest != want["merged_sha256"]:
+                problems.append("merged %s != %s" % (digest, want["merged_sha256"]))
         if "composite_sha256" in want:
             digest = hashlib.sha256(composite_rgba(psd.composite())).hexdigest()
             if digest != want["composite_sha256"]:

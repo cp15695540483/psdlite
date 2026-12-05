@@ -92,6 +92,52 @@
     "version": 1,
     "width": 16
   },
+  "flat.psd": {
+    "channel_sha256": {
+      "0": {
+        "0": "8f77172239f6a2800415d15152e6a6f8d2c4e411cab0f0ce2b87e8885cc257c4",
+        "1": "0568d1b586e9c1101bd5076a9ef65f9ac6d25dd4bb4c25952364d878832cb6b1",
+        "2": "8d93a88398eb4a1514cfcd0c95fbb78fcbfc0c01cfb1492f5fe4edd6355ac335"
+      }
+    },
+    "channels": 3,
+    "color_mode": "RGB",
+    "composite_sha256": "bf2782680f35ddf8d7f5727f19cd8c7b4cc7c30ee155ea9827bb8e8274816542",
+    "depth": 8,
+    "height": 12,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Flattened",
+        "opacity": 255,
+        "rect": {
+          "bottom": 12,
+          "left": 0,
+          "right": 20,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "merged_sha256": "bf2782680f35ddf8d7f5727f19cd8c7b4cc7c30ee155ea9827bb8e8274816542",
+    "pixel_samples": [
+      [
+        0,
+        0,
+        "00005aff"
+      ],
+      [
+        19,
+        11,
+        "c9a55aff"
+      ]
+    ],
+    "version": 1,
+    "width": 20
+  },
   "layers3.psd": {
     "channels": 3,
     "color_mode": "RGB",

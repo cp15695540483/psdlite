@@ -258,3 +258,18 @@ test "merged alpha is reported instead of silently ignored" {
   let after = psd.warnings().length()
   assert_true(after >= before)
 }
+
+///|
+test "flat sample exposes the merged image" {
+  let psd = load("flat.psd")
+  let merged = match psd.merged_image() {
+    Some(image) => image
+    None => abort("flat.psd has no merged image")
+  }
+  assert_eq(merged.width, 20)
+  assert_eq(merged.height, 12)
+  assert_eq(merged.get(0, 0), @src.rgba(0, 0, 90, 255))
+  assert_eq(merged.get(19, 11), @src.rgba(201, 165, 90, 255))
+  let fast = psd.composite_fast()
+  assert_eq(fast.get(19, 11), merged.get(19, 11))
+}

@@ -72,6 +72,17 @@ def packbits(row):
     return bytes(out)
 
 
+def predicted(flat, width):
+    """Horizontal delta per row (TIFF Predictor 2), as PSD compression 3 stores it."""
+    out = bytearray()
+    for start in range(0, len(flat), width):
+        previous = 0
+        for value in flat[start:start + width]:
+            out.append((value - previous) & 0xFF)
+            previous = value
+    return bytes(out)
+
+
 def channel_payload(rows, compression, version):
     flat = b"".join(bytes(r) for r in rows)
     if compression == 0:
@@ -83,13 +94,8 @@ def channel_payload(rows, compression, version):
     if compression == 3:
         import zlib as _zlib
 
-        delta = bytearray()
-        for row in rows:
-            previous = 0
-            for value in row:
-                delta.append((value - previous) & 0xFF)
-                previous = value
-        return u16(3) + _zlib.compress(bytes(delta))
+        flat = b"".join(bytes(r) for r in rows)
+        return u16(3) + _zlib.compress(predicted(flat, len(rows[0])))
     counts = [packbits(r) for r in rows]
     width = 2 if version == 1 else 4
     header = b"".join(be("H" if width == 2 else "I", len(r)) for r in counts)
@@ -202,7 +208,8 @@ def resolution_info(dpi=72):
     fixed = int(dpi * 65536)
     return be("I", fixed) + u16(1) + u16(1) + be("I", fixed) + u16(1) + u16(1)
 def build_psd(filename, version, width, height, color_mode, records,
-              resources, merged_rows, palette=b"", channels=3):
+              resources, merged_rows, palette=b"", channels=3,
+              merged_compression=0):
     header = b"8BPS" + u16(version) + b"\x00" * 6 + u16(channels)
     header += (u32(height) + u32(width)) if version == 1 else (
         u64(height) + u64(width)
@@ -218,7 +225,15 @@ def build_psd(filename, version, width, height, color_mode, records,
         for row in merged_rows:
             for px in row:
                 flat.append(px[c])
-    data += u16(0) + bytes(flat)
+    if merged_compression == 0:
+        data += u16(0) + bytes(flat)
+    else:
+        import zlib as _zlib
+
+        payload = bytes(flat)
+        if merged_compression == 3:
+            payload = predicted(payload, width)
+        data += u16(merged_compression) + _zlib.compress(payload)
     path = os.path.join(TESTDATA, filename)
     with open(path, "wb") as fp:
         fp.write(data)
@@ -501,6 +516,27 @@ def fixture_zip_prediction():
                               [9, 10, "%02x%02x%02x%02x" % canvas[9][10]]]}
 
 
+def fixture_flat():
+    w, h = 20, 12
+    rgba = rows_from(lambda x, y: ((x * 10 + y) % 256, (y * 15) % 256, 90, 255),
+                     w, h)
+    layer = make_layer("Flattened", (0, 0, h, w), rgba, layer_id=1)
+    build_psd("flat.psd", 1, w, h, 3, [layer], [], rgba,
+              merged_compression=3)
+    return {"width": w, "height": h, "depth": 8, "version": 1,
+            "color_mode": "RGB", "channels": 3,
+            "layers": [{"name": "Flattened", "depth": 0, "id": 1,
+                        "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                        "opacity": 255, "visible": True, "blend_key": "norm",
+                        "clipping": 0}],
+            "composite_sha256": rgba_sha256(rgba),
+            "merged_sha256": rgba_sha256(rgba),
+            "channel_sha256": {"0": channels_sha(rgba)},
+            "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % rgba[0][0]],
+                              [w - 1, h - 1,
+                               "%02x%02x%02x%02x" % rgba[h - 1][w - 1]]]}
+
+
 def fixture_unknown_res():
     w, h = 16, 16
     px = rows_from(lambda x, y: (x * 8, y * 8, 128, 255), w, h)
@@ -528,6 +564,7 @@ def main():
         ("zipchannel.psd", fixture_zip),
         ("zippred8.psd", fixture_zip_prediction),
         ("unknown_res.psd", fixture_unknown_res),
+        ("flat.psd", fixture_flat),
     ]
     expected = {}
     for filename, builder in builders:
