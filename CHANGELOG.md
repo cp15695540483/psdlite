@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0
+
+真实文件可用性补全：
+
+- 新增自带 zlib/deflate 解码（`src/inflate.mbt`），支持 compression 2（ZIP）与 3（ZIP + 水平差分预测）的图层通道与合并图像。
+- 解析 Image Data Section，新增 `PsdFile::merged_image()`、`has_merged_image()`、`composite_fast()`；CLI `composite --fast` 可直接输出合并图。
+- 解析图层蒙版块，新增 `Layer::mask()` 与 `PsdFile::mask_image(index)`；CLI `layer --mask` 导出不透明灰度 PNG。
+- 修正图层合成顺序为 PSD 记录的**自底向上**，并补 `composite_pixel` 的 source-over alpha 项；用真实 `2layers.psd` 的合并图逐像素自证（`tools/verify_order.py`，ratio=0，最大通道差 1）。
+- 新增 `tools/verify_order.py`、`zippred8.psd`、`flat.psd`、`masked.psd` 与对应交叉核对项。
+- `moon.mod` 描述改为「零第三方解码依赖」，明确唯一依赖是官方 `moonbitlang/x`（仅文件 IO）。
+- 测试 89 条（wasm-gc / js 双目标），psd-tools 交叉核对 10 份样本全部一致（PSB 由 psd-tools 跳过）。
+
 ## 0.1.0
 
 首个可交付版本（纯 MoonBit、零 FFI、零第三方解码依赖）：
