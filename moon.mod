@@ -12,7 +12,7 @@ keywords = [ "psd", "photoshop", "psb", "image", "moonbit" ]
 
 preferred_target = "wasm-gc"
 
-description = "Pure MoonBit, zero-dependency read-only PSD/PSB parser with PNG export"
+description = "Pure MoonBit read-only PSD/PSB parser with zero third-party decoding dependencies and PNG export"
 
 import {
   "moonbitlang/x@0.5.0",
