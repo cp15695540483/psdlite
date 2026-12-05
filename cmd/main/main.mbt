@@ -114,6 +114,7 @@ fn info_command(args : ArrayView[String]) -> Unit raise @psdlite.PsdError {
     println("resolution=\{psd.resolution_text()}")
     println("icc_bytes=\{psd.icc_bytes()}")
     println("resources=\{psd.resource_count()}")
+    println("merged=\{if psd.has_merged_image() { "yes" } else { "no" }}")
     let warnings = psd.warnings()
     for w in warnings {
       println("warning=\{w}")

@@ -7,7 +7,7 @@ test "blend multiply single pixel" {
     "mul ",
     1.0,
   )
-  assert_eq(out, 0xEF8B41FF)
+  assert_eq(out, 0x8B5928FF)
 }
 
 ///|
@@ -19,7 +19,7 @@ test "blend screen single pixel" {
     "scrn",
     1.0,
   )
-  assert_eq(out, 0xFFD388FF)
+  assert_eq(out, 0xD3A16FFF)
 }
 
 ///|
@@ -31,7 +31,7 @@ test "blend overlay single pixel" {
     "over",
     1.0,
   )
-  assert_eq(out, 0xFFB350FF)
+  assert_eq(out, 0xC28136FF)
 }
 
 ///|
@@ -43,7 +43,7 @@ test "blend lighten single pixel" {
     "lite",
     1.0,
   )
-  assert_eq(out, 0xFFC87DFF)
+  assert_eq(out, 0xC89664FF)
 }
 
 ///|

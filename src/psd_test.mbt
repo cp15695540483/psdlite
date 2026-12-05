@@ -73,12 +73,12 @@ test "rle8 layer order and opacity" {
   let psd = load("rle8.psd")
   let layers = psd.layers()
   assert_eq(layers.length(), 2)
-  assert_eq(layers[0].name, "Tint")
-  assert_eq(layers[0].opacity, 200)
-  assert_eq(layers[0].rect.top, 8)
-  assert_eq(layers[0].rect.left, 16)
-  assert_eq(layers[1].name, "Base")
-  assert_eq(layers[1].opacity, 255)
+  assert_eq(layers[0].name, "Base")
+  assert_eq(layers[0].opacity, 255)
+  assert_eq(layers[1].name, "Tint")
+  assert_eq(layers[1].opacity, 200)
+  assert_eq(layers[1].rect.top, 8)
+  assert_eq(layers[1].rect.left, 16)
 }
 
 ///|
@@ -86,7 +86,20 @@ test "rle8 composite pixels" {
   let psd = load("rle8.psd")
   let img = psd.composite(@src.CompositeOptions::default())
   assert_eq(img.get(0, 0), 0xC86432FF)
-  assert_eq(img.get(20, 20), 0xCEF87CFF)
+  assert_eq(img.get(20, 20), 0x53BA5DFF)
+}
+
+///|
+/// Regression: layer records are stored bottom-most first. Accumulating from
+/// the array tail (the old assumption) leaves the opaque Base on top and would
+/// make the centre pixel 0xC86432FF instead of the blend below.
+test "regression: layer records composite bottom-up" {
+  let psd = load("rle8.psd")
+  let layers = psd.layers()
+  assert_eq(layers[0].name, "Base")
+  assert_eq(layers[layers.length() - 1].name, "Tint")
+  let img = psd.composite(@src.CompositeOptions::default())
+  assert_eq(img.get(20, 20), 0x53BA5DFF)
 }
 
 ///|
@@ -94,15 +107,15 @@ test "layers3 tree" {
   let psd = load("layers3.psd")
   let layers = psd.layers()
   assert_eq(layers.length(), 3)
-  assert_eq(layers[0].name, "Group A")
+  assert_eq(layers[0].name, "Base")
   assert_eq(layers[0].depth, 0)
-  assert_eq(layers[1].name, "Inner")
-  assert_eq(layers[1].depth, 1)
-  assert_eq(layers[1].opacity, 128)
-  assert_false(layers[1].visible)
-  assert_eq(layers[2].name, "Base")
-  assert_eq(layers[2].depth, 0)
-  assert_eq(layers[2].blend_key, "diss")
+  assert_eq(layers[0].blend_key, "diss")
+  assert_eq(layers[1].name, "Group A")
+  assert_eq(layers[1].depth, 0)
+  assert_eq(layers[2].name, "Inner")
+  assert_eq(layers[2].depth, 1)
+  assert_eq(layers[2].opacity, 128)
+  assert_false(layers[2].visible)
 }
 
 ///|
@@ -129,7 +142,7 @@ test "layers3 unsupported blend warning" {
 test "blend sample pixel" {
   let psd = load("blend.psd")
   let img = psd.composite(@src.CompositeOptions::default())
-  assert_eq(img.get(2, 2), 0xEF8B41FF)
+  assert_eq(img.get(2, 2), 0x47521DFF)
 }
 
 ///|
@@ -148,7 +161,7 @@ test "psb header and layers" {
 test "psb composite pixel" {
   let psd = load("psb8.psb")
   let img = psd.composite(@src.CompositeOptions::default())
-  assert_eq(img.get(2, 2), 0xFF44D0FF)
+  assert_eq(img.get(2, 2), 0xD11533FF)
 }
 
 ///|
