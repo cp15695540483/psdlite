@@ -171,9 +171,10 @@ fn composite_command(args : ArrayView[String]) -> Unit raise @psdlite.PsdError {
   }
   let visible = !find_flag(args, "--no-hidden")
   let clipping = !find_flag(args, "--no-clipping")
+  let fast = find_flag(args, "--fast")
   let opts = @psdlite.CompositeOptions::make(background, visible, clipping)
   let psd = @psdlite.PsdFile::from_file(path)
-  let img = psd.composite(opts)
+  let img = if fast { psd.composite_fast() } else { psd.composite(opts) }
   write_png(out, img)
 }
 
