@@ -10,7 +10,7 @@
 - 修正图层合成顺序为 PSD 记录的**自底向上**，并补 `composite_pixel` 的 source-over alpha 项；用真实 `2layers.psd` 的合并图逐像素自证（`tools/verify_order.py`，ratio=0，最大通道差 1）。
 - 新增 `tools/verify_order.py`、`zippred8.psd`、`flat.psd`、`masked.psd` 与对应交叉核对项。
 - `moon.mod` 描述改为「零第三方解码依赖」，明确唯一依赖是官方 `moonbitlang/x`（仅文件 IO）。
-- 测试 89 条（wasm-gc / js 双目标），psd-tools 交叉核对 10 份样本全部一致（PSB 由 psd-tools 跳过）。
+- 测试 89 条（wasm-gc / js 双目标）；`tools/crosscheck.py` 的 10 份样本中 9 份与 psd-tools 逐字节/逐像素一致，`psb8.psb` 因 psd-tools 不支持 PSB 而跳过。
 
 ## 0.1.0
 
