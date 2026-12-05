@@ -74,6 +74,22 @@ PSD 的合并图像数据按**通道平面**存储（先整幅 R，再整幅 G�
 
 `flat.psd` 的合并段使用 compression 3，其通道 SHA-256 与 psd-tools 逐字节一致。
 
+## 图层蒙版
+
+蒙版块的结构是：4 字节长度、矩形（4×Int32）、default color、flags，随后可选 real mask 字段、参数与 4 字节对齐填充。flags 位含义：
+
+| 位 | 含义 |
+|---|---|
+| 0 | 位置相对于图层 |
+| 1 | 蒙版被禁用 |
+| 2 | 反相 |
+| 3 | 用户蒙版由其他数据渲染 |
+| 4 | 参数生效 |
+
+像素存放在通道 id = -2 中，尺寸取蒙版矩形而不是图层矩形。`PsdFile::mask_image(index)` 将其解为不透明灰度图，CLI 用 `layer --mask` 导出。蒙版不参与合成。
+
+`masked.psd` 的蒙版通道使用 RLE 压缩，其字节哈希与 psd-tools `layer.mask.topil()` 一致。
+
 ## 实现取舍
 
 | 外部约定 | 实际实现 | 原因 |
@@ -82,12 +98,12 @@ PSD 的合并图像数据按**通道平面**存储（先整幅 R，再整幅 G�
 | `moon.pkg.json` | `moon.pkg`（DSL） | 当前工具链 0.1.20261104 使用新式包描述文件 |
 | `encode_png(img)` | `encode_png(img) raise PsdError` | 宽度为 0 时必须能报错 |
 | 外部直接构造 `PsdError` / `CompositeOptions` | 库内提供 `PsdError::bad_signature` 等构造器与 `CompositeOptions::make` | MoonBit 跨包不能构造 suberror 变体与 `pub struct` 字面量 |
-| `channel bytes` 包含蒙版 | 跳过 channel id < -1 的蒙版通道 | 蒙版尺寸可与图层不同，强行解码会误报 `Truncated`；蒙版不在 v1 范围内 |
+| `channel bytes` 包含蒙版 | 蒙版通道 (-2) 按蒙版矩形单独解码，不进入图层光栅 | 蒙版尺寸常与图层不同，混入图层解码会误报 `Truncated` |
 | 缺 alpha 通道记 warning | 缺 alpha 默认 255，不记 warning | 属定义行为；缺 R/G/B 仍记 warning |
 
 ## 已知限制
 
-- 只支持 8 位、RGB/灰度/索引色；深度不符时 `merged_image()` 返回空。蒙版通道仍跳过。
+- 只支持 8 位、RGB/灰度/索引色；深度不符时 `merged_image()` 返回空。蒙版可导出但不参与合成。
 - 分组只影响 `depth` 与展示，不参与像素合成（Photoshop 的分组本身不改变像素结果）。
 - 图层样式、蒙版、调整层、智能对象、文字均不渲染。
 - 图层顺序假设：层记录自顶向下，合成从数组末尾向前累加。**该假设未经真实 Photoshop 文件验证**——所有测试样本由 tools/gen_fixtures.py 以同样的顺序假设生成，因此单元测试无法证伪。若拿到真实文件，应先核对这一点。

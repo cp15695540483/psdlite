@@ -27,6 +27,7 @@ fn single_channel_layer(id : Int32, value : Byte) -> Layer {
     channels: [{ id, length: 3, }],
     channel_data: [Bytes::from_array([b'\x00', b'\x00', value])],
     section: 0,
+    mask: None,
   }
 }
 

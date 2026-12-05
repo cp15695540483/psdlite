@@ -25,6 +25,37 @@ pub struct ChannelInfo {
 }
 
 ///|
+/// Pixel mask descriptor attached to a layer. The samples live in the layer
+/// channel with id -2; see `PsdFile::mask_image`.
+pub struct LayerMask {
+  rect : Rect
+  default_color : Int32
+  flags : Int32
+}
+
+///|
+pub fn LayerMask::rect(self : LayerMask) -> Rect {
+  self.rect
+}
+
+///|
+pub fn LayerMask::default_color(self : LayerMask) -> Int32 {
+  self.default_color
+}
+
+///|
+/// Mask flags: bit0 position relative to layer, bit1 disabled, bit2 inverted,
+/// bit3 user mask rendered from other data, bit4 parameters applied.
+pub fn LayerMask::flags(self : LayerMask) -> Int32 {
+  self.flags
+}
+
+///|
+pub fn LayerMask::enabled(self : LayerMask) -> Bool {
+  (self.flags & 0x02) == 0
+}
+
+///|
 /// A layer as exposed by the public API.
 pub struct Layer {
   mut index : Int32
@@ -40,6 +71,7 @@ pub struct Layer {
   priv channels : Array[ChannelInfo]
   priv mut channel_data : Array[Bytes]
   priv section : Int32
+  priv mask : LayerMask?
 }
 
 ///|
@@ -111,6 +143,28 @@ fn read_block_length(
 }
 
 ///|
+/// Read the mask block: rectangle, default colour and flags. Real-mask fields,
+/// parameters and padding are skipped; only the -2 channel carries pixels.
+fn parse_mask(r : ByteReader) -> LayerMask? raise PsdError {
+  let length = r.read_u32()
+  if length == 0 {
+    return None
+  }
+  let end = r.pos + length
+  if end > r.limit {
+    raise InvalidValue("layer mask", r.pos)
+  }
+  let top = r.read_i32()
+  let left = r.read_i32()
+  let bottom = r.read_i32()
+  let right = r.read_i32()
+  let default_color = r.read_u8().reinterpret_as_int()
+  let flags = r.read_u8().reinterpret_as_int()
+  r.seek_to(end)
+  Some({ rect: { top, left, bottom, right, }, default_color, flags, })
+}
+
+///|
 fn parse_layer_record(
   r : ByteReader,
   version : Int32,
@@ -146,8 +200,7 @@ fn parse_layer_record(
   }
   r.set_limit(extra_length)
   // Layer mask data
-  let mask_length = r.read_u32()
-  r.skip(mask_length)
+  let mask = parse_mask(r)
   // Layer blending ranges
   let range_length = r.read_u32()
   r.skip(range_length)
@@ -215,7 +268,13 @@ fn parse_layer_record(
     channels,
     channel_data: [],
     section,
+    mask,
   }
+}
+
+///|
+pub fn Layer::mask(self : Layer) -> LayerMask? {
+  self.mask
 }
 
 ///|
