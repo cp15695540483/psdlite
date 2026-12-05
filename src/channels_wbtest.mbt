@@ -124,19 +124,22 @@ test "psb uses four byte row counts" {
 }
 
 ///|
-test "zip channel rejected" {
-  assert_eq(
-    decode_error(() => decode_channel(payload([b'\x00', b'\x02']), 2, 2, 1)),
-    "UnsupportedFeature",
-  )
+test "zip channel" {
+  // zlib.compress(bytes([1..8]))
+  let zip = hex_bytes("789c63646266616563e7000000800025")
+  let data = decode_channel(payload([b'\x00', b'\x02']) + zip, 4, 2, 1)
+  assert_eq(data.samples[0].to_int(), 1)
+  assert_eq(data.samples[7].to_int(), 8)
 }
 
 ///|
-test "zip with prediction rejected" {
-  assert_eq(
-    decode_error(() => decode_channel(payload([b'\x00', b'\x03']), 2, 2, 1)),
-    "UnsupportedFeature",
-  )
+test "zip channel with prediction" {
+  // zlib.compress of per-row deltas [1,1,1,1,5,1,1,1]
+  let zip = hex_bytes("789c6364646464056200003c000d")
+  let data = decode_channel(payload([b'\x00', b'\x03']) + zip, 4, 2, 1)
+  assert_eq(data.samples[0].to_int(), 1)
+  assert_eq(data.samples[4].to_int(), 5)
+  assert_eq(data.samples[7].to_int(), 8)
 }
 
 ///|

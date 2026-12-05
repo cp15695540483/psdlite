@@ -101,6 +101,26 @@ def main():
             problems.append("color_mode %r != %r" % (psd.color_mode.name, want["color_mode"]))
         layers = flatten(psd._layers)
         problems.extend(compare_layers(want["layers"], layers))
+        if "channel_sha256" in want:
+            for layer in psd._layers:
+                names = [item["name"] for item in want["layers"]]
+                if layer.name not in names:
+                    continue
+                li = names.index(layer.name)
+                per_layer = want["channel_sha256"].get(str(li))
+                if not per_layer:
+                    continue
+                for info, channel in zip(layer._record.channel_info,
+                                         layer._channels):
+                    key = str(info.id)
+                    if key not in per_layer:
+                        continue
+                    raw = channel.get_data(layer.width, layer.height,
+                                           psd.depth, psd.version)
+                    digest = hashlib.sha256(raw).hexdigest()
+                    if digest != per_layer[key]:
+                        problems.append("layer[%d].channel[%s] %s != %s" % (
+                            li, key, digest, per_layer[key]))
         if "composite_sha256" in want:
             digest = hashlib.sha256(composite_rgba(psd.composite())).hexdigest()
             if digest != want["composite_sha256"]:
