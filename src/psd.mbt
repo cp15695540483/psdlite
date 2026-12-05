@@ -256,6 +256,14 @@ pub fn PsdFile::merged_image(self : PsdFile) -> Rgba8Image? {
 }
 
 ///|
+pub fn PsdFile::has_merged_image(self : PsdFile) -> Bool {
+  match self.merged_rgba {
+    Some(_) => true
+    None => false
+  }
+}
+
+///|
 /// Return the stored merged image when available, otherwise composite layers.
 /// Composite options do not apply to the stored image.
 pub fn PsdFile::composite_fast(self : PsdFile) -> Rgba8Image raise PsdError {

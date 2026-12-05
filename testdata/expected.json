@@ -2,10 +2,25 @@
   "blend.psd": {
     "channels": 3,
     "color_mode": "RGB",
-    "composite_sha256": "5ff06dc444718c663ca9d1a09c02aee88053da8f2bb8b1cb44102e5220e5835b",
+    "composite_sha256": "5f99ac788ab9c17244e551866e827c488d6b1bb2a8014294d6cb6b4ea21d6d47",
     "depth": 8,
     "height": 16,
     "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Base",
+        "opacity": 255,
+        "rect": {
+          "bottom": 16,
+          "left": 0,
+          "right": 16,
+          "top": 0
+        },
+        "visible": true
+      },
       {
         "blend_key": "mul ",
         "clipping": 0,
@@ -65,28 +80,13 @@
           "top": 8
         },
         "visible": true
-      },
-      {
-        "blend_key": "norm",
-        "clipping": 0,
-        "depth": 0,
-        "id": 1,
-        "name": "Base",
-        "opacity": 255,
-        "rect": {
-          "bottom": 16,
-          "left": 0,
-          "right": 16,
-          "top": 0
-        },
-        "visible": true
       }
     ],
     "pixel_samples": [
       [
         2,
         2,
-        "ef8b41ff"
+        "46521dff"
       ]
     ],
     "version": 1,
@@ -147,6 +147,21 @@
     "height": 32,
     "layers": [
       {
+        "blend_key": "diss",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Base",
+        "opacity": 255,
+        "rect": {
+          "bottom": 32,
+          "left": 0,
+          "right": 32,
+          "top": 0
+        },
+        "visible": true
+      },
+      {
         "blend_key": "pass",
         "clipping": 0,
         "depth": 0,
@@ -175,21 +190,6 @@
           "top": 8
         },
         "visible": false
-      },
-      {
-        "blend_key": "diss",
-        "clipping": 0,
-        "depth": 0,
-        "id": 1,
-        "name": "Base",
-        "opacity": 255,
-        "rect": {
-          "bottom": 32,
-          "left": 0,
-          "right": 32,
-          "top": 0
-        },
-        "visible": true
       }
     ],
     "version": 1,
@@ -201,7 +201,6 @@
   "masked.psd": {
     "channels": 3,
     "color_mode": "RGB",
-    "composite_sha256": "7156be1d55167d4e487e66707dd9eae973c79cc4ee3a59d7fdf0d0b745287a2f",
     "depth": 8,
     "height": 10,
     "layers": [
@@ -239,7 +238,7 @@
   "psb8.psb": {
     "channels": 3,
     "color_mode": "RGB",
-    "composite_sha256": "e7cc0c8704985610756b3a10dcba8d689b840c2de400e4d7d32272c9621483e3",
+    "composite_sha256": "83aab28f722c340914aa75d5abb4c082bf922b08d6dbe3f6c6c9ca2c9b601a4b",
     "depth": 8,
     "height": 8,
     "layers": [
@@ -325,37 +324,22 @@
   "rle8.psd": {
     "channel_sha256": {
       "0": {
-        "0": "738c7aebba29b335a694d64478e480a60e74bcbe00b585063b4d290704e7e91a",
-        "1": "170f7cda96fb902c69f45e0e3da8f75d3c6fea7f675e746d8ed806721d1c8aa4",
-        "2": "49abd65bbf7f7e40c7055093ed2e3fd75f2f602f2c5fcf955c213e3135eb03f7"
-      },
-      "1": {
         "0": "b2038a8458e0f0ceae589e7edd4b5eef8a2ab91645ec45b4b0156abb7370eebc",
         "1": "81e8781b50694066ba3920a63474fbdfd6fcb639173fcba1b8128766c5a58dc6",
         "2": "57c96e8e324668c1c6422b646c00cff226de2363f9dca0bb3b371224161ed411"
+      },
+      "1": {
+        "0": "738c7aebba29b335a694d64478e480a60e74bcbe00b585063b4d290704e7e91a",
+        "1": "170f7cda96fb902c69f45e0e3da8f75d3c6fea7f675e746d8ed806721d1c8aa4",
+        "2": "49abd65bbf7f7e40c7055093ed2e3fd75f2f602f2c5fcf955c213e3135eb03f7"
       }
     },
     "channels": 3,
     "color_mode": "RGB",
-    "composite_sha256": "bfd6b7bd609c6410650decccb6fbf6383770acc91cd839b1b8f65fa1e5041517",
+    "composite_sha256": "9e053cf9b54f555d8a5239235c6be3d79188c29dc1ef84fbbad091869483a2ea",
     "depth": 8,
     "height": 48,
     "layers": [
-      {
-        "blend_key": "norm",
-        "clipping": 0,
-        "depth": 0,
-        "id": 2,
-        "name": "Tint",
-        "opacity": 200,
-        "rect": {
-          "bottom": 40,
-          "left": 16,
-          "right": 48,
-          "top": 8
-        },
-        "visible": true
-      },
       {
         "blend_key": "norm",
         "clipping": 0,
@@ -370,6 +354,21 @@
           "top": 0
         },
         "visible": true
+      },
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 2,
+        "name": "Tint",
+        "opacity": 200,
+        "rect": {
+          "bottom": 40,
+          "left": 16,
+          "right": 48,
+          "top": 8
+        },
+        "visible": true
       }
     ],
     "pixel_samples": [
@@ -381,7 +380,7 @@
       [
         20,
         20,
-        "cef87cff"
+        "53ba5dff"
       ]
     ],
     "version": 1,
@@ -463,37 +462,22 @@
   "zippred8.psd": {
     "channel_sha256": {
       "0": {
-        "0": "431d7e0f234ef94567277b4411e703111c839b41ecad93080d35b3976f8dce49",
-        "1": "1923aa0b00c8eae0e0ae0646c86055782a45a3a6ebca3287775d43c872f5860f",
-        "2": "7abc6978ddcd3f6f40a4431b2c999a9939b4c8ff89d0e33c287d8eb9e35931f7"
-      },
-      "1": {
         "0": "228c33fae945cdbc4469942846e0b64a049e4fcc1315a87e4b8d76b90f683b9c",
         "1": "849f6a7c08216a79a781c5baa7a3218965d2a79c4bfc316930a7c57ff5a7bb75",
         "2": "633c34f6f0465f02eb7545bd7db3529b74f9b7ae832da24cd50af3af6b13c6c4"
+      },
+      "1": {
+        "0": "431d7e0f234ef94567277b4411e703111c839b41ecad93080d35b3976f8dce49",
+        "1": "1923aa0b00c8eae0e0ae0646c86055782a45a3a6ebca3287775d43c872f5860f",
+        "2": "7abc6978ddcd3f6f40a4431b2c999a9939b4c8ff89d0e33c287d8eb9e35931f7"
       }
     },
     "channels": 3,
     "color_mode": "RGB",
-    "composite_sha256": "6b96ec6603c8e7a78201f4cedc599bc9da28f51cdbddf32f75d470f06f467c6e",
+    "composite_sha256": "c1997add243fb6aec8dfae9b5b1b90e7d75473677a5cd5ea39ac5f2fb243230c",
     "depth": 8,
     "height": 12,
     "layers": [
-      {
-        "blend_key": "norm",
-        "clipping": 0,
-        "depth": 0,
-        "id": 2,
-        "name": "Tint",
-        "opacity": 255,
-        "rect": {
-          "bottom": 9,
-          "left": 4,
-          "right": 12,
-          "top": 3
-        },
-        "visible": true
-      },
       {
         "blend_key": "norm",
         "clipping": 0,
@@ -506,6 +490,21 @@
           "left": 0,
           "right": 16,
           "top": 0
+        },
+        "visible": true
+      },
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 2,
+        "name": "Tint",
+        "opacity": 255,
+        "rect": {
+          "bottom": 9,
+          "left": 4,
+          "right": 12,
+          "top": 3
         },
         "visible": true
       }

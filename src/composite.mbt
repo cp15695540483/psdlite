@@ -112,13 +112,13 @@ fn mix(
   if ao == 0.0 {
     0.0
   } else {
-    (as_ * cs2 + ad * cd) / ao
+    (as_ * cs2 + (1.0 - as_) * ad * cd) / ao
   }
 }
 
 ///|
-/// Composite all layers onto the canvas. `layers` is in PSD record order
-/// (top-most first), so pixels are accumulated from the last entry upwards.
+/// Composite all layers onto the canvas. Layer records are stored bottom-most
+/// first, so pixels are accumulated from the first entry upwards.
 pub fn composite_layers(
   layers : Array[Layer],
   header : Header,
@@ -137,7 +137,7 @@ pub fn composite_layers(
   let mut has_base = false
   let warned_keys : Array[String] = []
   for i in 0..<layers.length() {
-    let layer = layers[layers.length() - 1 - i]
+    let layer = layers[i]
     if layer.channels.length() == 0 {
       continue
     }

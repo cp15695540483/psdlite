@@ -171,7 +171,8 @@ def main():
             if digest != want["merged_sha256"]:
                 problems.append("merged %s != %s" % (digest, want["merged_sha256"]))
         if "composite_sha256" in want:
-            digest = hashlib.sha256(composite_rgba(psd.composite())).hexdigest()
+            digest = hashlib.sha256(composite_rgba(
+                psd.composite(ignore_preview=True))).hexdigest()
             if digest != want["composite_sha256"]:
                 problems.append("composite %s != %s" % (digest, want["composite_sha256"]))
         if "expect_error" in want:

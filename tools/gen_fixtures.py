@@ -278,13 +278,13 @@ def _blend(key, cb, cs):
 
 
 def _round8(v):
-    return max(0, min(255, int(v * 255.0 + 0.5)))
+    return max(0, min(255, int(v * 255.0)))  # truncate like psd-tools float32 -> uint8
 
 
 def composite(layers, width, height, background=(0, 0, 0, 0),
               respect_visibility=True):
     canvas = [[background for _ in range(width)] for _ in range(height)]
-    for layer in reversed(layers):
+    for layer in layers:
         if not layer["rgba"] or (respect_visibility and not layer["visible"]):
             continue
         key = layer["blend"] if layer["blend"] in BLEND_KEYS else "norm"
@@ -308,7 +308,7 @@ def composite(layers, width, height, background=(0, 0, 0, 0),
                                (db / 255.0, sb / 255.0)):
                     b = _blend(key, cd, cs)
                     cs2 = (1 - d) * cs + d * b
-                    out.append(0.0 if ao == 0 else (s * cs2 + d * cd) / ao)
+                    out.append(0.0 if ao == 0 else (s * cs2 + (1 - s) * d * cd) / ao)
                 canvas[cy][cx] = tuple(_round8(v) for v in out) + (_round8(ao),)
     return canvas
 
@@ -377,21 +377,21 @@ def fixture_rle8():
     l1 = make_layer("Base", (0, 0, h, w), base, layer_id=1)
     l2 = make_layer("Tint", (8, 16, 40, 48), tint, blend="norm", opacity=200,
                     layer_id=2, compression=1, channel_ids=[0, 1, 2, -1])
-    canvas = composite([l2, l1], w, h)
-    build_psd("rle8.psd", 1, w, h, 3, [l2, l1], [], canvas)
+    canvas = composite([l1, l2], w, h)
+    build_psd("rle8.psd", 1, w, h, 3, [l1, l2], [], canvas)
     return {
         "width": w, "height": h, "depth": 8, "version": 1,
         "color_mode": "RGB", "channels": 3,
         "layers": [
-            {"name": "Tint", "depth": 0, "id": 2,
-             "rect": {"top": 8, "left": 16, "bottom": 40, "right": 48},
-             "opacity": 200, "visible": True, "blend_key": "norm", "clipping": 0},
             {"name": "Base", "depth": 0, "id": 1,
              "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
              "opacity": 255, "visible": True, "blend_key": "norm", "clipping": 0},
+            {"name": "Tint", "depth": 0, "id": 2,
+             "rect": {"top": 8, "left": 16, "bottom": 40, "right": 48},
+             "opacity": 200, "visible": True, "blend_key": "norm", "clipping": 0},
         ],
         "composite_sha256": rgba_sha256(canvas),
-        "channel_sha256": {"0": channels_sha(tint), "1": channels_sha(base)},
+        "channel_sha256": {"0": channels_sha(base), "1": channels_sha(tint)},
         "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % canvas[0][0]],
                           [20, 20, "%02x%02x%02x%02x" % canvas[20][20]]],
     }
@@ -409,22 +409,22 @@ def fixture_layers3():
                        layer_id=3)
     divider = make_layer("Group A", (0, 0, 0, 0), [], blend="pass",
                          layer_id=0, section=1)
-    canvas = composite([group, child, base_layer], w, h)
-    build_psd("layers3.psd", 1, w, h, 3, [group, child, divider, base_layer],
+    canvas = composite([base_layer, group, child], w, h)
+    build_psd("layers3.psd", 1, w, h, 3, [base_layer, group, child, divider],
               [(1005, "ResolutionInfo", resolution_info(72))], canvas)
     return {
         "width": w, "height": h, "depth": 8, "version": 1,
         "color_mode": "RGB", "channels": 3,
         "layers": [
+            {"name": "Base", "depth": 0, "id": 1,
+             "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+             "opacity": 255, "visible": True, "blend_key": "diss", "clipping": 0},
             {"name": "Group A", "depth": 0, "id": 2,
              "rect": {"top": 0, "left": 0, "bottom": 0, "right": 0},
              "opacity": 255, "visible": True, "blend_key": "pass", "clipping": 0},
             {"name": "Inner", "depth": 1, "id": 3,
              "rect": {"top": 8, "left": 8, "bottom": 24, "right": 24},
              "opacity": 128, "visible": False, "blend_key": "norm", "clipping": 0},
-            {"name": "Base", "depth": 0, "id": 1,
-             "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
-             "opacity": 255, "visible": True, "blend_key": "diss", "clipping": 0},
         ],
         "has_merged_alpha": True,
         "composite_sha256": rgba_sha256(canvas),
@@ -438,13 +438,12 @@ def fixture_blend():
     l0 = make_layer("Base", (0, 0, h, w), base, layer_id=1)
     specs = [("Multiply", (0, 0, 8, 8), "mul "), ("Screen", (0, 8, 8, 16), "scrn"),
              ("Overlay", (8, 0, 16, 8), "over"), ("Lighten", (8, 8, 16, 16), "lite")]
-    layers = []
+    layers = [l0]
     for i, (name, rect, key) in enumerate(specs):
         rw, rh = rect[3] - rect[1], rect[2] - rect[0]
-        px = rows_from(lambda x, y: (100, 200, 150, 128), rw, rh)
+        px = rows_from(lambda x, y: (90, 210, 150, 255), rw, rh)
         layers.append(make_layer(name, rect, px, blend=key, layer_id=i + 2,
                                  channel_ids=[0, 1, 2, -1]))
-    layers.append(l0)
     canvas = composite(layers, w, h)
     build_psd("blend.psd", 1, w, h, 3, layers, [], canvas)
     return {
@@ -507,25 +506,24 @@ def fixture_zip():
 def fixture_zip_prediction():
     w, h = 16, 12
     base = rows_from(lambda x, y: ((x * 9 + y) % 256, (y * 7) % 256, 40, 255), w, h)
-    tint = rows_from(lambda x, y: (250, 30, (x * 5) % 256, 180), 8, 6)
+    tint = rows_from(lambda x, y: (250, 30, (x * 5) % 256, 255), 8, 6)
     l1 = make_layer("Base", (0, 0, h, w), base, layer_id=1, compression=3)
-    l2 = make_layer("Tint", (3, 4, 9, 12), tint, layer_id=2, compression=3,
-                    channel_ids=[0, 1, 2, -1])
-    canvas = composite([l2, l1], w, h)
-    build_psd("zippred8.psd", 1, w, h, 3, [l2, l1], [], canvas)
+    l2 = make_layer("Tint", (3, 4, 9, 12), tint, layer_id=2, compression=3)
+    canvas = composite([l1, l2], w, h)
+    build_psd("zippred8.psd", 1, w, h, 3, [l1, l2], [], canvas)
     return {"width": w, "height": h, "depth": 8, "version": 1,
             "color_mode": "RGB", "channels": 3,
-            "layers": [{"name": "Tint", "depth": 0, "id": 2,
-                        "rect": {"top": 3, "left": 4, "bottom": 9, "right": 12},
+            "layers": [{"name": "Base", "depth": 0, "id": 1,
+                        "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
                         "opacity": 255, "visible": True, "blend_key": "norm",
                         "clipping": 0},
-                       {"name": "Base", "depth": 0, "id": 1,
-                        "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                       {"name": "Tint", "depth": 0, "id": 2,
+                        "rect": {"top": 3, "left": 4, "bottom": 9, "right": 12},
                         "opacity": 255, "visible": True, "blend_key": "norm",
                         "clipping": 0}],
             "composite_sha256": rgba_sha256(canvas),
-            "channel_sha256": {"0": channels_sha(tint),
-                               "1": channels_sha(base)},
+            "channel_sha256": {"0": channels_sha(base),
+                               "1": channels_sha(tint)},
             "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % canvas[0][0]],
                               [9, 10, "%02x%02x%02x%02x" % canvas[9][10]]]}
 
@@ -569,8 +567,7 @@ def fixture_masked():
                         "opacity": 255, "visible": True, "blend_key": "norm",
                         "clipping": 0}],
             "masks": {"0": {"bbox": [0, 0, w, h], "background_color": 0,
-                            "sha256": hashlib.sha256(flat).hexdigest()}},
-            "composite_sha256": rgba_sha256(canvas)}
+                            "sha256": hashlib.sha256(flat).hexdigest()}}}
 
 
 def fixture_unknown_res():

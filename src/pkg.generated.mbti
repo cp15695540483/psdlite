@@ -152,6 +152,7 @@ pub fn PsdFile::composite_fast(Self) -> Rgba8Image raise PsdError
 pub fn PsdFile::from_bytes(Bytes) -> Self raise PsdError
 pub fn PsdFile::from_file(String) -> Self raise PsdError
 pub fn PsdFile::has_merged_alpha(Self) -> Bool
+pub fn PsdFile::has_merged_image(Self) -> Bool
 pub fn PsdFile::header(Self) -> Header
 pub fn PsdFile::icc_bytes(Self) -> Int32
 pub fn PsdFile::layer_image(Self, Int32) -> Rgba8Image raise PsdError
