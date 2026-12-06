@@ -15,10 +15,14 @@ pub struct PsdFile {
 pub fn PsdFile::from_bytes(bytes : Bytes) -> PsdFile raise PsdError {
   let r = ByteReader::new(bytes)
   let header = parse_header(r)
-  let color_mode_data = parse_color_mode_data(r, header.color_mode)
+  let warn : Array[String] = []
+  let color_mode_data = parse_color_mode_data_with_warnings(
+    r,
+    header.color_mode,
+    warn,
+  )
   let resources = parse_resources(r)
   let layer_info = parse_layer_and_mask(r, header.version)
-  let warn : Array[String] = []
   for w in resources.warnings {
     warn.push(w)
   }
@@ -54,7 +58,7 @@ pub fn PsdFile::from_bytes(bytes : Bytes) -> PsdFile raise PsdError {
 ///|
 /// Decode the merged image planes. The section starts with the compression
 /// word; ZIP data covers all channel planes as one stream, so prediction is
-/// undone over `height * channels` rows of `width` bytes.
+/// undone over `height * channels` rows of `width` samples.
 fn decode_merged_samples(
   r : ByteReader,
   header : Header,
@@ -63,14 +67,14 @@ fn decode_merged_samples(
   let plane = header.width * header.height
   let rows = header.height * header.channels
   let total = plane * header.channels
+  let sample_width = header.depth / 8
+  let total_bytes = total * sample_width
   if plane < 0 || total < 0 {
     raise InvalidValue("merged size", total)
   }
   let out : Array[Byte] = []
   if compression == 0 {
-    for b in r.read_bytes(total) {
-      out.push(b)
-    }
+    append_samples(r.read_bytes(total_bytes), sample_width, out)
   } else if compression == 1 {
     let counts : Array[Int32] = []
     let mut sum = 0
@@ -84,26 +88,31 @@ fn decode_merged_samples(
     }
     for row in 0..<rows {
       let start = r.pos
-      let row_bytes = r.peek(start, start + counts[row])
-      for b in decode_rle_row(row_bytes, header.width, row) {
-        out.push(b)
-      }
+      let encoded = r.peek(start, start + counts[row])
+      let decoded = decode_rle_row(encoded, header.width * sample_width, row)
+      append_samples(Bytes::from_array(decoded), sample_width, out)
       r.skip(counts[row])
     }
   } else if compression == 2 || compression == 3 {
     let compressed = r.read_bytes(r.remaining())
-    let raw = inflate_zlib(compressed, total)
-    if raw.length() != total {
+    let raw = inflate_zlib(compressed, total_bytes)
+    if raw.length() != total_bytes {
       raise InvalidValue("merged image length", raw.length())
     }
     if compression == 2 {
-      for b in raw {
-        out.push(b)
-      }
+      append_samples(raw, sample_width, out)
+    } else if sample_width == 2 {
+      append_samples(
+        Bytes::from_array(undo_prediction_16(raw, header.width, rows)),
+        2,
+        out,
+      )
     } else {
-      for b in undo_prediction(raw, header.width, rows) {
-        out.push(b)
-      }
+      append_samples(
+        Bytes::from_array(undo_prediction(raw, header.width, rows)),
+        1,
+        out,
+      )
     }
   } else {
     raise InvalidValue("compression", compression)
@@ -130,6 +139,18 @@ fn merged_image_from(
     } else {
       -1
     }
+  } else if header.color_mode == 2 {
+    if header.channels >= 2 {
+      1
+    } else {
+      -1
+    }
+  } else if header.color_mode == 4 {
+    if header.channels >= 5 {
+      4
+    } else {
+      -1
+    }
   } else if header.channels >= 4 {
     3
   } else {
@@ -150,6 +171,15 @@ fn merged_image_from(
         r = v
         g = v
         b = v
+      } else if header.color_mode == 4 {
+        // Stored inverted: 0 is full ink.
+        let c = 255 - samples[i].to_int()
+        let m = 255 - samples[plane + i].to_int()
+        let y = 255 - samples[2 * plane + i].to_int()
+        let k = 255 - samples[3 * plane + i].to_int()
+        r = 255 - min_int(c + k, 255)
+        g = 255 - min_int(m + k, 255)
+        b = 255 - min_int(y + k, 255)
       } else {
         let idx = samples[i].to_int()
         if idx < palette.length() {
@@ -296,11 +326,12 @@ pub fn PsdFile::mask_image(
   self.header.check_pixels()
   for i in 0..<layer.channels.length() {
     if layer.channels[i].id == -2 {
-      let data = decode_channel(
+      let data = decode_channel_depth(
         layer.channel_data[i],
         width,
         height,
         self.header.version,
+        self.header.depth / 8,
       )
       let image = Rgba8Image::new(width, height, 0x000000FF)
       for y in 0..<height {

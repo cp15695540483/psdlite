@@ -65,12 +65,17 @@ pub fn parse_header(r : ByteReader) -> Header raise PsdError {
 }
 
 ///|
-/// Pixel APIs only support 8-bit RGB / Grayscale / Indexed.
+/// Pixel APIs support 8/16-bit RGB, Grayscale, Indexed and CMYK. The 16-bit
+/// path normalises samples to 8 bit on decode; CMYK uses a plain arithmetic
+/// conversion, not ICC colour management.
 pub fn Header::check_pixels(self : Header) -> Unit raise PsdError {
-  if self.depth != 8 {
+  if self.depth != 8 && self.depth != 16 {
     raise UnsupportedFeature("depth=\{self.depth}")
   }
-  if self.color_mode != 1 && self.color_mode != 2 && self.color_mode != 3 {
+  if self.color_mode != 1 &&
+    self.color_mode != 2 &&
+    self.color_mode != 3 &&
+    self.color_mode != 4 {
     raise UnsupportedFeature("color mode=\{self.color_mode_name}")
   }
 }

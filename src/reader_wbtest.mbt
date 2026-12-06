@@ -71,6 +71,24 @@ test "read_fixed_16_16" {
 }
 
 ///|
+test "read_i64_to_i32 narrows and detects truncation" {
+  let positive = ByteReader::new(
+    bytesof([
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x2A',
+    ]),
+  )
+  assert_eq(positive.read_i64_to_i32(), 42)
+  let negative = ByteReader::new(
+    bytesof([
+      b'\xFF', b'\xFF', b'\xFF', b'\xFF', b'\xFF', b'\xFF', b'\xFF', b'\xFE',
+    ]),
+  )
+  assert_eq(negative.read_i64_to_i32(), -2)
+  let short = ByteReader::new(bytesof([b'\x00', b'\x00', b'\x00', b'\x00']))
+  assert_eq(reader_error(() => ignore(short.read_i64_to_i32())), "Truncated")
+}
+
+///|
 test "read_string4 keeps spaces" {
   let r = ByteReader::new(bytesof([b'm', b'u', b'l', b' ']))
   assert_eq(r.read_string4(), "mul ")

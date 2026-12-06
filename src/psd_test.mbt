@@ -165,6 +165,53 @@ test "psb composite pixel" {
 }
 
 ///|
+test "psb rectangle uses 64-bit coordinates" {
+  let psd = load("psb_rect.psb")
+  let h = psd.header()
+  assert_eq(h.version, 2)
+  assert_eq(h.width, 64)
+  assert_eq(h.height, 56)
+  let layer = psd.layers()[0]
+  assert_eq(layer.rect.top, 8)
+  assert_eq(layer.rect.left, 16)
+  assert_eq(layer.rect.bottom, 40)
+  assert_eq(layer.rect.right, 48)
+  let img = psd.composite(@src.CompositeOptions::default())
+  assert_eq(img.get(17, 8), 0x070003FF)
+  assert_eq(img.get(48, 8), 0)
+}
+
+///|
+test "indexed8 palette and raster pixels" {
+  let psd = load("indexed8.psd")
+  let h = psd.header()
+  assert_eq(h.color_mode, 2)
+  assert_eq(h.depth, 8)
+  let img = psd.composite(@src.CompositeOptions::default())
+  assert_eq(img.get(0, 0), 0x00FF00FF)
+  assert_eq(img.get(3, 0), 0xFF00FDFF)
+}
+
+///|
+test "rgb16 normalises 16-bit samples to 8 bit" {
+  let psd = load("rgb16.psd")
+  assert_eq(psd.header().depth, 16)
+  let img = psd.composite(@src.CompositeOptions::default())
+  assert_eq(img.get(0, 0), 0x000000FF)
+  assert_eq(img.get(11, 5), 0xCAC89CFF)
+}
+
+///|
+test "cmyk8 uses plain arithmetic conversion" {
+  let psd = load("cmyk8.psd")
+  assert_eq(psd.header().color_mode, 4)
+  let img = psd.composite(@src.CompositeOptions::default())
+  // C=102, M=113, Y=95, K=29: 255-min(255,C+K) etc.
+  assert_eq(img.get(4, 3), 0x7C7183FF)
+  assert_eq(img.get(9, 7), 0x00000BFF)
+}
+
+///|
 test "unknown resource warns" {
   let psd = load("unknown_res.psd")
   assert_eq(psd.resource_count(), 2)

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+格式核心补全与两处真实格式修正：
+
+- PSB 图层矩形改为按 version 读取：PSB 用 8 字节有符号整数，PSD 保持 4 字节；新增 `read_i64_to_i32()` 与 `psb_rect.psb`（矩形 `8,16,40,48`）验证非零非对称坐标。
+- 索引色调色板改为三个 256 字节平面（R/G/B）解释；长度不足 768 时补 0 并记 warning，不再越界 panic；新增 `indexed8.psd` 与调色板/像素测试。
+- 支持 16 位深度：通道样本按大端 u16 读取后 `>> 8` 归一化到 RGBA8，ZIP-prediction 按 u16 样本还原；新增 `rgb16.psd`（compression 3）。
+- 支持 CMYK：4 通道按 PSD 的反相存储还原为墨量，再以 `R = 255 - min(255, C + K)` 的朴素公式转 RGB，不做 ICC；新增 `cmyk8.psd`。
+- `check_pixels` 放行 16 位与 CMYK；README 支持矩阵改为「支持 8/16 位、RGB/灰度/索引/CMYK；不支持 32 位、Lab、双色调、ICC」。
+- 测试 96 条（wasm-gc / js 双目标）；`tools/crosscheck.py` 覆盖 14 份样本（2 份 PSB 由 psd-tools 跳过）。
+
 ## 0.2.0
 
 真实文件可用性补全：

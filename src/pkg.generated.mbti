@@ -10,11 +10,15 @@ pub fn composite_layers(Array[Layer], Header, Array[RGB8], CompositeOptions, Arr
 
 pub fn decode_channel(Bytes, Int32, Int32, Int32) -> ChannelData raise PsdError
 
+pub fn decode_channel_depth(Bytes, Int32, Int32, Int32, Int32) -> ChannelData raise PsdError
+
 pub fn decode_channel_with(Bytes, Int32, Int32, Int32, Int32) -> ChannelData raise PsdError
 
 pub fn encode_png(Rgba8Image) -> Bytes raise PsdError
 
 pub fn parse_color_mode_data(ByteReader, Int32) -> ColorModeData raise PsdError
+
+pub fn parse_color_mode_data_with_warnings(ByteReader, Int32, Array[String]) -> ColorModeData raise PsdError
 
 pub fn parse_header(ByteReader) -> Header raise PsdError
 
@@ -55,6 +59,7 @@ pub fn ByteReader::read_bytes(Self, Int32) -> Bytes raise PsdError
 pub fn ByteReader::read_fixed_16_16(Self) -> Double raise PsdError
 pub fn ByteReader::read_i16(Self) -> Int32 raise PsdError
 pub fn ByteReader::read_i32(Self) -> Int32 raise PsdError
+pub fn ByteReader::read_i64_to_i32(Self) -> Int32 raise PsdError
 pub fn ByteReader::read_pascal_string_padded(Self, Int32) -> String raise PsdError
 pub fn ByteReader::read_string4(Self) -> String raise PsdError
 pub fn ByteReader::read_u16(Self) -> Int32 raise PsdError

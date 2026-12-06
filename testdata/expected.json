@@ -92,6 +92,45 @@
     "version": 1,
     "width": 16
   },
+  "cmyk8.psd": {
+    "channels": 4,
+    "color_mode": "CMYK",
+    "composite_skip": "psd-tools/PIL uses multiplicative K, this build uses C+K",
+    "depth": 8,
+    "height": 8,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Ink",
+        "opacity": 255,
+        "rect": {
+          "bottom": 8,
+          "left": 0,
+          "right": 10,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "merged_sha256": "3924bd6c59c654b479498b01d746132097df3f71b9da10991345a9c4959329f5",
+    "pixel_samples": [
+      [
+        0,
+        0,
+        "f5ebe1ff"
+      ],
+      [
+        9,
+        7,
+        "00000bff"
+      ]
+    ],
+    "version": 1,
+    "width": 10
+  },
   "flat.psd": {
     "channel_sha256": {
       "0": {
@@ -137,6 +176,69 @@
     ],
     "version": 1,
     "width": 20
+  },
+  "indexed8.psd": {
+    "channel_sha256": {
+      "0": {
+        "0": "cb635aa0134f23480f90d309e4cc66599497cabb9957e4ba878bcf3d6a66d551"
+      }
+    },
+    "channels": 1,
+    "color_mode": "INDEXED",
+    "depth": 8,
+    "height": 4,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Pixels",
+        "opacity": 255,
+        "rect": {
+          "bottom": 4,
+          "left": 0,
+          "right": 8,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "merged_sha256": "32038af5b4ad6b8f097cbe1301c0052b45d2d412f0fe16c7f557d1041db4217e",
+    "palette_samples": [
+      [
+        0,
+        0,
+        255,
+        0
+      ],
+      [
+        1,
+        1,
+        254,
+        3
+      ],
+      [
+        255,
+        255,
+        0,
+        253
+      ]
+    ],
+    "pixel_samples": [
+      [
+        0,
+        0,
+        "00ff00ff"
+      ],
+      [
+        3,
+        0,
+        "ff00fdff"
+      ]
+    ],
+    "version": 1,
+    "width": 8
   },
   "layers3.psd": {
     "channels": 3,
@@ -275,6 +377,85 @@
     ],
     "version": 2,
     "width": 8
+  },
+  "psb_rect.psb": {
+    "channel_sha256": {
+      "0": {
+        "0": "43f0f6658f238e12e286f80f8a18ea84f7c571fe5d225d7066a1eef140957618",
+        "1": "2299e7cd12a7d1375b8f12e18bcafe003f1fcf4f2281bc56098d9b62752f23dd",
+        "2": "aecd4ec1413f83b9f79a008e13d7fab34a24468306b67a54e8295da1b313d161"
+      }
+    },
+    "channels": 4,
+    "color_mode": "RGB",
+    "composite_sha256": "aa19945a1f06b0feef1b53d3abf053026b7d48519f6f248a31f40acf0aec6c26",
+    "depth": 8,
+    "height": 56,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Offset",
+        "opacity": 255,
+        "rect": {
+          "bottom": 40,
+          "left": 16,
+          "right": 48,
+          "top": 8
+        },
+        "visible": true
+      }
+    ],
+    "pixel_samples": [
+      [
+        16,
+        8,
+        "000000ff"
+      ]
+    ],
+    "version": 2,
+    "width": 64
+  },
+  "rgb16.psd": {
+    "channels": 3,
+    "color_mode": "RGB",
+    "composite_sha256": "a8593689396abec8db84e6c4c3f6c36b8c99cf8f6f5dbdc39bcb72fc0523619c",
+    "depth": 16,
+    "height": 6,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Deep",
+        "opacity": 255,
+        "rect": {
+          "bottom": 6,
+          "left": 0,
+          "right": 12,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "merged_sha256": "a8593689396abec8db84e6c4c3f6c36b8c99cf8f6f5dbdc39bcb72fc0523619c",
+    "pixel_samples": [
+      [
+        0,
+        0,
+        "000000ff"
+      ],
+      [
+        11,
+        5,
+        "cac89cff"
+      ]
+    ],
+    "version": 1,
+    "width": 12
   },
   "rgb8.psd": {
     "channel_sha256": {

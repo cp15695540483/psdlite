@@ -45,7 +45,21 @@ version=1（PSD）→ `H`（2 字节），version=2（PSB）→ `I`（4 字节�
 - 依据：psd-tools 1.27 `compression/__init__.py` 的 `decode_prediction()` 对 8 位执行
   `_delta_decode()`（`np.cumsum(rows, axis=1)`）；`zippred8.psd` 的通道 SHA-256 与
   psd-tools 解出的字节完全一致。
-- Adler-32 不校验；输出长度由调用方按 `width × height` 严格约束。
+- Adler-32 不校验；输出长度由调用方按 `width × height × 样本宽度` 严格约束。
+
+## R5：PSB 图层矩形是 8 字节整数
+
+PSD（version=1）的图层记录用 4 字节有符号整数存 `top/left/bottom/right`；PSB（version=2）用 8 字节。此前解析器无条件读 4 字节，`psb8.psb` 的矩形恰好是 `(0,0,h,w)`，读错也看不出差异。现由 `read_rect_coord()` 按 version 分支，`psb_rect.psb` 用 `(8,16,40,48)` 的非对称矩形锁定该行为，`tools/gen_fixtures.py` 的 `layer_record()` 同步按 version 写 4/8 字节。
+
+## R6：索引色调色板是三个平面
+
+色彩模式段里的索引调色板不是 `RGBRGB…` 交错，而是先 256 字节 R、再 256 字节 G、再 256 字节 B。解析为 `palette[i] = (raw[i], raw[256+i], raw[512+i])`。长度不足 768 时补 0 并写 warning，不越界 panic；`indexed8.psd` 的 `palette[0]/[1]/[255]` 与光栅像素均有测试。
+
+## R7：16 位与 CMYK
+
+- 16 位通道样本按大端 u16 读取，`>> 8` 归一化到 RGBA8；ZIP-prediction 的差分按 u16 样本逐行还原，不是按字节。`rgb16.psd` 的图层与合并段都走 compression 3。
+- PSD 的 CMYK 通道存储是**反相**的：0 表示满墨。解码时先 `C = 255 - stored`，再用 `R = 255 - min(255, C + K)`、`G/M` 同理转 RGB。这是纯数学转换，不应用 ICC；psd-tools/PIL 使用乘法 K 公式，因此 `cmyk8.psd` 的图层合成不做逐像素对拍，只对合并段字节做校验。
+- 仍不支持 32 位、Lab、双色调与 ICC 色彩管理。
 
 ## `lsct` 分组语义与常见误读相反
 
@@ -110,6 +124,7 @@ PSD 的合并图像数据按**通道平面**存储（先整幅 R，再整幅 G�
 
 ## 已知限制
 
-- 只支持 8 位、RGB/灰度/索引色；深度不符时 `merged_image()` 返回空。蒙版可导出但不参与合成。
+- 支持 8/16 位、RGB/灰度/索引/CMYK；不支持 32 位、Lab、双色调、ICC 色彩管理。蒙版可导出但不参与合成。
+- CMYK 使用 `R = 255 - min(255, C + K)` 的朴素转换，不做 ICC 色彩管理；与 Photoshop/PIL 的乘法 K 结果可能有差异。
 - 分组只影响 `depth` 与展示，不参与像素合成（Photoshop 的分组本身不改变像素结果）。
 - 图层样式、调整层、智能对象、文字均不渲染。

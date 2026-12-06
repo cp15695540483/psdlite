@@ -10,6 +10,7 @@ cannot open PSB files, so those samples are reported as SKIP as well.
 import hashlib
 import json
 import os
+import struct
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -65,27 +66,42 @@ def compare_layers(expected, actual):
     return problems
 
 
+def _sample(plane, index, depth):
+    if depth == 16:
+        return struct.unpack_from(">H", plane, index * 2)[0] >> 8
+    return plane[index]
+
+
 def merged_rgba(psd):
     header = psd._record.header
     planes = psd._record.image_data.get_data(header, split=True)
     width, height = header.width, header.height
+    depth = header.depth
+    mode = psd.color_mode.name
+    palette = psd._record.color_mode_data.value
     out = bytearray()
     for y in range(height):
         for x in range(width):
             i = y * width + x
-            if psd.color_mode.name == "RGB":
-                r, g, b = planes[0][i], planes[1][i], planes[2][i]
-            elif psd.color_mode.name == "Grayscale":
-                r = g = b = planes[0][i]
+            if mode == "RGB":
+                r, g, b = (_sample(planes[j], i, depth) for j in range(3))
+            elif mode == "Grayscale":
+                r = g = b = _sample(planes[0], i, depth)
+            elif mode == "CMYK":
+                c, m, y_, k = (255 - _sample(planes[j], i, depth)
+                               for j in range(4))
+                r = 255 - min(255, c + k)
+                g = 255 - min(255, m + k)
+                b = 255 - min(255, y_ + k)
             else:
-                palette = psd._record.color_mode_data.data
-                index = planes[0][i] * 3
-                r, g, b = palette[index:index + 3]
+                index = _sample(planes[0], i, depth)
+                r = palette[index]
+                g = palette[256 + index]
+                b = palette[512 + index]
             alpha = 255
-            if psd.color_mode.name == "RGB" and len(planes) >= 4:
-                alpha = planes[3][i]
-            elif psd.color_mode.name == "Grayscale" and len(planes) >= 2:
-                alpha = planes[1][i]
+            alpha_plane = {"RGB": 3, "Grayscale": 1, "Indexed": 1, "CMYK": 4}
+            if len(planes) > alpha_plane.get(mode, 99):
+                alpha = _sample(planes[alpha_plane[mode]], i, depth)
             out.extend((r, g, b, alpha))
     return bytes(out)
 
@@ -175,6 +191,8 @@ def main():
                 psd.composite(ignore_preview=True))).hexdigest()
             if digest != want["composite_sha256"]:
                 problems.append("composite %s != %s" % (digest, want["composite_sha256"]))
+        elif "composite_skip" in want:
+            print("  note: composite skipped for %s (%s)" % (filename, want["composite_skip"]))
         if "expect_error" in want:
             pass  # psdlite rejects this fixture on purpose, psd-tools may not
         if problems:

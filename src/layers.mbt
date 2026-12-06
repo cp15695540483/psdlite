@@ -165,16 +165,27 @@ fn parse_mask(r : ByteReader) -> LayerMask? raise PsdError {
 }
 
 ///|
+/// PSD stores rectangle coordinates as 4-byte integers; PSB stores 8-byte
+/// integers. Both are narrowed to Int32 for the public Rect type.
+fn read_rect_coord(r : ByteReader, version : Int32) -> Int32 raise PsdError {
+  if version == 2 {
+    r.read_i64_to_i32()
+  } else {
+    r.read_i32()
+  }
+}
+
+///|
 fn parse_layer_record(
   r : ByteReader,
   version : Int32,
   warnings : Array[String],
   force_b64_qword : Bool,
 ) -> Layer raise PsdError {
-  let top = r.read_i32()
-  let left = r.read_i32()
-  let bottom = r.read_i32()
-  let right = r.read_i32()
+  let top = read_rect_coord(r, version)
+  let left = read_rect_coord(r, version)
+  let bottom = read_rect_coord(r, version)
+  let right = read_rect_coord(r, version)
   let channel_count = r.read_u16()
   let channels : Array[ChannelInfo] = []
   let channel_ids : Array[Int32] = []

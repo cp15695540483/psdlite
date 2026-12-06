@@ -10,16 +10,16 @@
 ## 目标
 
 - 在 MoonBit 里直接读 `.psd` / `.psb`，不调用 C、不链接 libpsd。
-- 覆盖常见 8 位 RGB / 灰度 / 索引色文件，输出 RGBA8 像素。
-- 支持真实 Photoshop 文件的通道压缩：原始、RLE、ZIP（compression 2/3）。
+- 覆盖常见 8/16 位 RGB / 灰度 / 索引色 / CMYK 文件，统一输出 RGBA8 像素。
+- 支持真实 Photoshop 文件的通道压缩：原始、RLE、ZIP（compression 2/3），含 16 位 ZIP-prediction。
 - 提供 `info`、`layers`、`composite`、`layer` 四个 CLI 子命令，便于脚本化验收。
 - `composite` 结果直接编码为 PNG，方便与参考实现逐像素对拍。
 
 ## Non-goals
 
 - 不写 PSD / 不修改文件，只读。
-- 不支持 16/32 位深度、CMYK、Lab、双色调等色彩模式。
-- 不做色彩管理（ICC 只读出字节数，不应用）。
+- 支持 8/16 位、RGB/灰度/索引/CMYK；不支持 32 位、Lab、双色调、ICC 色彩管理。
+- CMYK 用 `R = 255 - min(255, C + K)` 的纯数学转换，不做 ICC 色彩管理。
 - 不渲染图层样式、调整层、智能对象、文字。
 - 图层蒙版可解析、可导出，但不参与 `composite` 的像素合成。
 - 除分辨率、alpha 名、ICC 与合并图像外，不做其他资源块的语义解析。
@@ -181,9 +181,9 @@ wrote read_layers.png (32x32)
 | 项目 | 支持 | 说明 |
 |---|---|---|
 | 格式 | PSD (v1)、PSB (v2) | 版本字段 1/2 |
-| 位深 | 8 bit | 其他深度报 `UnsupportedFeature` |
-| 色彩模式 | RGB、Grayscale、Indexed | CMYK/Lab 等报 `UnsupportedFeature` |
-| 通道压缩 | 原始 (0)、RLE (1)、ZIP (2)、ZIP-prediction (3) | ZIP 为自带 RFC 1950/1951 inflater；PSB 的 RLE 行计数为 4 字节 |
+| 位深 | 8 bit、16 bit | 16 位按大端 u16 读取并 `>> 8` 归一化；32 位报 `UnsupportedFeature` |
+| 色彩模式 | RGB、Grayscale、Indexed、CMYK | 32 位/Lab/双色调等报 `UnsupportedFeature`；CMYK 为朴素 `C+K` 转换 |
+| 通道压缩 | 原始 (0)、RLE (1)、ZIP (2)、ZIP-prediction (3) | ZIP 为自带 RFC 1950/1951 inflater；PSB 的 RLE 行计数为 4 字节；16 位预测按 u16 样本还原 |
 | 图层 | 普通像素层、分组 | 分组只影响 `depth`，不展开合成 |
 | 混合模式 | norm、mul、scrn、over、dark、lite、diff、lddg | 其余 key 回退 `norm` 并给 warning |
 | 图层属性 | 名称（luni 优先）、id、矩形、不透明度、可见性、剪贴、蒙版 | 蒙版可导出，不参与合成 |

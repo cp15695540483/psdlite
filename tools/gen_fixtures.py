@@ -45,6 +45,10 @@ def i32(v):
     return be("i", v)
 
 
+def i64(v):
+    return be("q", v)
+
+
 def u64(v):
     return be("Q", v)
 
@@ -83,8 +87,26 @@ def predicted(flat, width):
     return bytes(out)
 
 
-def channel_payload(rows, compression, version):
-    flat = b"".join(bytes(r) for r in rows)
+def predicted16(flat, width):
+    """Horizontal delta over big-endian 16-bit samples."""
+    out = bytearray()
+    for start in range(0, len(flat), width * 2):
+        previous = 0
+        for i in range(start, start + width * 2, 2):
+            value = (flat[i] << 8) | flat[i + 1]
+            out += be("H", (value - previous) & 0xFFFF)
+            previous = value
+    return bytes(out)
+
+
+def sample_bytes(values, depth):
+    if depth == 16:
+        return b"".join(be("H", v) for v in values)
+    return bytes(values)
+
+
+def channel_payload(rows, compression, version, depth=8):
+    flat = b"".join(sample_bytes(r, depth) for r in rows)
     if compression == 0:
         return u16(0) + flat
     if compression == 2:
@@ -94,9 +116,10 @@ def channel_payload(rows, compression, version):
     if compression == 3:
         import zlib as _zlib
 
-        flat = b"".join(bytes(r) for r in rows)
-        return u16(3) + _zlib.compress(predicted(flat, len(rows[0])))
-    counts = [packbits(r) for r in rows]
+        payload = predicted16(flat, len(rows[0])) if depth == 16 else (
+            predicted(flat, len(rows[0])))
+        return u16(3) + _zlib.compress(payload)
+    counts = [packbits(sample_bytes(r, depth)) for r in rows]
     width = 2 if version == 1 else 4
     header = b"".join(be("H" if width == 2 else "I", len(r)) for r in counts)
     return u16(1) + header + b"".join(counts)
@@ -104,8 +127,8 @@ def channel_payload(rows, compression, version):
 
 def make_layer(name, rect, rgba, blend="norm", opacity=255, visible=True,
                clipping=0, layer_id=0, section=0, compression=0,
-               channel_ids=None, luni=None, mask=None):
-    """rgba: list of rows of (r, g, b, a)."""
+               channel_ids=None, luni=None, mask=None, depth=8):
+    """rgba: list of rows of (r, g, b, a); 16-bit values when depth=16."""
     if channel_ids is None:
         channel_ids = [0, 1, 2]
     return {
@@ -122,6 +145,7 @@ def make_layer(name, rect, rgba, blend="norm", opacity=255, visible=True,
         "compression": compression,
         "channel_ids": channel_ids,
         "mask": mask,
+        "depth": depth,
     }
 
 
@@ -144,8 +168,11 @@ def layer_record(layer, version):
                 idx = cid if cid >= 0 else 0
                 rows = [[px[idx] for px in row] for row in layer["rgba"]]
                 compression = layer["compression"]
-            rows_by_channel[cid] = channel_payload(rows, compression, version)
-    rec = i32(top) + i32(left) + i32(bottom) + i32(right)
+            rows_by_channel[cid] = channel_payload(
+                rows, compression, version, layer.get("depth", 8))
+    rec = ((i64(top) + i64(left) + i64(bottom) + i64(right))
+           if version == 2 else
+           (i32(top) + i32(left) + i32(bottom) + i32(right)))
     rec += u16(len(rows_by_channel))
     for cid, payload in rows_by_channel.items():
         rec += i16(cid) + (u32(len(payload)) if version == 1 else u64(len(payload)))
@@ -223,12 +250,12 @@ def resolution_info(dpi=72):
     return be("I", fixed) + u16(1) + u16(1) + be("I", fixed) + u16(1) + u16(1)
 def build_psd(filename, version, width, height, color_mode, records,
               resources, merged_rows, palette=b"", channels=3,
-              merged_compression=0):
+              merged_compression=0, depth=8):
     header = b"8BPS" + u16(version) + b"\x00" * 6 + u16(channels)
     header += (u32(height) + u32(width)) if version == 1 else (
         u64(height) + u64(width)
     )
-    header += u16(8) + u16(color_mode)
+    header += u16(depth) + u16(color_mode)
     color = u32(len(palette)) + palette
     data = header + color + image_resources(resources)
     data += layer_and_mask(records, version) if records else (
@@ -238,7 +265,10 @@ def build_psd(filename, version, width, height, color_mode, records,
     for c in range(channels):
         for row in merged_rows:
             for px in row:
-                flat.append(px[c])
+                if depth == 16:
+                    flat += be("H", px[c])
+                else:
+                    flat.append(px[c])
     if merged_compression == 0:
         data += u16(0) + bytes(flat)
     else:
@@ -246,7 +276,8 @@ def build_psd(filename, version, width, height, color_mode, records,
 
         payload = bytes(flat)
         if merged_compression == 3:
-            payload = predicted(payload, width)
+            payload = (predicted16(payload, width) if depth == 16 else
+                       predicted(payload, width))
         data += u16(merged_compression) + _zlib.compress(payload)
     path = os.path.join(TESTDATA, filename)
     with open(path, "wb") as fp:
@@ -298,7 +329,7 @@ def composite(layers, width, height, background=(0, 0, 0, 0),
                 cx = left + x
                 if not (0 <= cx < width):
                     continue
-                sr, sg, sb, sa = layer["rgba"][y][x]
+                sr, sg, sb, sa = layer.get("rgba8", layer["rgba"])[y][x]
                 dr, dg, db, da = canvas[cy][cx]
                 s = sa / 255.0 * (opacity / 255.0)
                 d = da / 255.0
@@ -486,6 +517,31 @@ def fixture_psb8():
     }
 
 
+def fixture_psb_rect():
+    w, h = 64, 56
+    top, left, bottom, right = 8, 16, 40, 48
+    rw, rh = right - left, bottom - top
+    layer_rows = rows_from(
+        lambda x, y: ((x * 7 + y) % 256, (y * 11) % 256, (x * 3) % 256, 255),
+        rw, rh)
+    layer = make_layer("Offset", (top, left, bottom, right), layer_rows,
+                       layer_id=1, channel_ids=[0, 1, 2, -1])
+    canvas = composite([layer], w, h)
+    build_psd("psb_rect.psb", 2, w, h, 3, [layer], [], canvas, channels=4)
+    return {
+        "width": w, "height": h, "depth": 8, "version": 2,
+        "color_mode": "RGB", "channels": 4,
+        "layers": [{"name": "Offset", "depth": 0, "id": 1,
+                    "rect": {"top": top, "left": left,
+                             "bottom": bottom, "right": right},
+                    "opacity": 255, "visible": True, "blend_key": "norm",
+                    "clipping": 0}],
+        "composite_sha256": rgba_sha256(canvas),
+        "channel_sha256": {"0": channels_sha(layer_rows)},
+        "pixel_samples": [[left, top, "%02x%02x%02x%02x" % canvas[top][left]]],
+    }
+
+
 def fixture_zip():
     w, h = 8, 8
     px = rows_from(lambda x, y: (x * 20, y * 20, 60, 255), w, h)
@@ -526,6 +582,107 @@ def fixture_zip_prediction():
                                "1": channels_sha(tint)},
             "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % canvas[0][0]],
                               [9, 10, "%02x%02x%02x%02x" % canvas[9][10]]]}
+
+
+def fixture_indexed8():
+    w, h = 8, 4
+    indices = [[0, 1, 2, 255, 10, 20, 30, 40],
+               [255, 128, 64, 32, 16, 8, 4, 3],
+               [0, 255, 0, 255, 1, 2, 3, 4],
+               [5, 6, 7, 8, 9, 250, 251, 252]]
+    palette = (bytes(range(256))
+               + bytes(255 - i for i in range(256))
+               + bytes((i * 3) % 256 for i in range(256)))
+    rows = [[(v, 0, 0, 255) for v in row] for row in indices]
+    layer = make_layer("Pixels", (0, 0, h, w), rows, layer_id=1,
+                       channel_ids=[0])
+    canvas = []
+    for row in indices:
+        canvas.append([(palette[i], palette[256 + i], palette[512 + i], 255)
+                       for i in row])
+    build_psd("indexed8.psd", 1, w, h, 2, [layer], [], rows, palette=palette,
+              channels=1)
+    flat = bytes(v for row in indices for v in row)
+    return {
+        "width": w, "height": h, "depth": 8, "version": 1,
+        "color_mode": "INDEXED", "channels": 1,
+        "layers": [{"name": "Pixels", "depth": 0, "id": 1,
+                    "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                    "opacity": 255, "visible": True, "blend_key": "norm",
+                    "clipping": 0}],
+        "palette_samples": [[0, 0, 255, 0], [1, 1, 254, 3],
+                            [255, 255, 0, 253]],
+        "merged_sha256": rgba_sha256(canvas),
+        "channel_sha256": {"0": {"0": hashlib.sha256(flat).hexdigest()}},
+        "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % canvas[0][0]],
+                          [3, 0, "%02x%02x%02x%02x" % canvas[0][3]]],
+    }
+
+
+def fixture_rgb16():
+    w, h = 12, 6
+    rows16 = []
+    for y in range(h):
+        row = []
+        for x in range(w):
+            row.append((((x * 17 + y * 3) % 256) * 257,
+                        ((y * 29 + x * 5) % 256) * 257,
+                        ((x * 11 + y * 7) % 256) * 257,
+                        255 * 257))
+        rows16.append(row)
+    rgba8 = [[(r >> 8, g >> 8, b >> 8, a >> 8) for r, g, b, a in row]
+             for row in rows16]
+    layer = make_layer("Deep", (0, 0, h, w), rows16, layer_id=1, depth=16,
+                       compression=3)
+    layer["rgba8"] = rgba8
+    canvas = composite([layer], w, h)
+    build_psd("rgb16.psd", 1, w, h, 3, [layer], [], rows16, depth=16,
+              merged_compression=3)
+    return {
+        "width": w, "height": h, "depth": 16, "version": 1,
+        "color_mode": "RGB", "channels": 3,
+        "layers": [{"name": "Deep", "depth": 0, "id": 1,
+                    "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                    "opacity": 255, "visible": True, "blend_key": "norm",
+                    "clipping": 0}],
+        "composite_sha256": rgba_sha256(canvas),
+        "merged_sha256": rgba_sha256(canvas),
+        "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % canvas[0][0]],
+                          [w - 1, h - 1,
+                           "%02x%02x%02x%02x" % canvas[h - 1][w - 1]]],
+    }
+
+
+def fixture_cmyk8():
+    w, h = 10, 8
+    ink = rows_from(
+        lambda x, y: ((x * 23 + 10) % 256, (y * 31 + 20) % 256,
+                      (x * 11 + y * 7 + 30) % 256, (x * 5 + y * 3) % 128),
+        w, h)
+    # PSD stores CMYK inverted: 0 means full ink.
+    stored = [[(255 - c, 255 - m, 255 - y_, 255 - k)
+               for c, m, y_, k in row] for row in ink]
+    rgba8 = [[(255 - min(255, c + k), 255 - min(255, m + k),
+              255 - min(255, y_ + k), 255)
+              for c, m, y_, k in row] for row in ink]
+    layer = make_layer("Ink", (0, 0, h, w), stored, layer_id=1,
+                       channel_ids=[0, 1, 2, 3])
+    layer["rgba8"] = rgba8
+    canvas = composite([layer], w, h)
+    build_psd("cmyk8.psd", 1, w, h, 4, [layer], [], stored, channels=4)
+    return {
+        "width": w, "height": h, "depth": 8, "version": 1,
+        "color_mode": "CMYK", "channels": 4,
+        "layers": [{"name": "Ink", "depth": 0, "id": 1,
+                    "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                    "opacity": 255, "visible": True, "blend_key": "norm",
+                    "clipping": 0}],
+        "merged_sha256": rgba_sha256(canvas),
+        "composite_skip": "psd-tools/PIL uses multiplicative K, this build uses C+K",
+        "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % canvas[0][0]],
+                          [w - 1, h - 1,
+                           "%02x%02x%02x%02x" % canvas[h - 1][w - 1]]],
+    }
 
 
 def fixture_flat():
@@ -594,10 +751,14 @@ def main():
         ("layers3.psd", fixture_layers3),
         ("blend.psd", fixture_blend),
         ("psb8.psb", fixture_psb8),
+        ("psb_rect.psb", fixture_psb_rect),
         ("zipchannel.psd", fixture_zip),
         ("zippred8.psd", fixture_zip_prediction),
         ("unknown_res.psd", fixture_unknown_res),
         ("flat.psd", fixture_flat),
+        ("rgb16.psd", fixture_rgb16),
+        ("cmyk8.psd", fixture_cmyk8),
+        ("indexed8.psd", fixture_indexed8),
         ("masked.psd", fixture_masked),
     ]
     expected = {}

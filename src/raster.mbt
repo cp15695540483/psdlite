@@ -60,7 +60,13 @@ fn decode_layer_channels(
     if payload.length() < 2 {
       continue
     }
-    let decoded = decode_channel(payload, width, height, header.version)
+    let decoded = decode_channel_depth(
+      payload,
+      width,
+      height,
+      header.version,
+      header.depth / 8,
+    )
     out.push((info.id, decoded))
   }
   out
@@ -76,6 +82,15 @@ fn sample_at(data : ChannelData?, index : Int32, fallback : Int32) -> Int32 {
         fallback
       }
     None => fallback
+  }
+}
+
+///|
+fn min_int(a : Int32, b : Int32) -> Int32 {
+  if a < b {
+    a
+  } else {
+    b
   }
 }
 
@@ -99,6 +114,7 @@ pub fn raster_layer(
   let mut red : ChannelData? = None
   let mut green : ChannelData? = None
   let mut blue : ChannelData? = None
+  let mut black : ChannelData? = None
   let mut alpha : ChannelData? = None
   for pair in channels {
     let (id, data) = pair
@@ -111,6 +127,7 @@ pub fn raster_layer(
         }
       1 => green = Some(data)
       2 => blue = Some(data)
+      3 => black = Some(data)
       -1 => alpha = Some(data)
       _ => ()
     }
@@ -156,6 +173,16 @@ pub fn raster_layer(
           g = palette[idx].g
           b = palette[idx].b
         }
+      } else if header.color_mode == 4 {
+        // PSD stores CMYK channels inverted: 0 means full ink. Convert back
+        // to ink amounts, then use the plain arithmetic RGB formula.
+        let c = 255 - sample_at(red, i, 0)
+        let m = 255 - sample_at(green, i, 0)
+        let y = 255 - sample_at(blue, i, 0)
+        let k = 255 - sample_at(black, i, 0)
+        r = 255 - min_int(c + k, 255)
+        g = 255 - min_int(m + k, 255)
+        b = 255 - min_int(y + k, 255)
       }
       match alpha {
         Some(_) => a = sample_at(alpha, i, 255)

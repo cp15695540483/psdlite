@@ -93,7 +93,7 @@ test "too many channels rejected" {
 }
 
 ///|
-test "cmyk metadata parses but pixels are unsupported" {
+test "cmyk metadata parses and pixels are supported" {
   let header = parse_header(ByteReader::new(header_bytes(1, 4, 10, 10, 8, 4)))
   assert_eq(header.color_mode_name, "CMYK")
   let outcome = try {
@@ -102,5 +102,5 @@ test "cmyk metadata parses but pixels are unsupported" {
   } catch {
     e => e.name()
   }
-  assert_eq(outcome, "UnsupportedFeature")
+  assert_eq(outcome, "none")
 }

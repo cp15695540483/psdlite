@@ -129,6 +129,18 @@ pub fn ByteReader::read_u64(self : ByteReader) -> Int64 raise PsdError {
 }
 
 ///|
+/// Read a signed 64-bit value and narrow it to Int32. PSB stores rectangle
+/// coordinates as 8-byte integers; values outside Int32 cannot describe a
+/// pixel rect and are rejected.
+pub fn ByteReader::read_i64_to_i32(self : ByteReader) -> Int32 raise PsdError {
+  let v = self.read_u64()
+  if v < -2147483648L || v > 2147483647L {
+    raise InvalidValue("i64", self.pos)
+  }
+  v.to_int()
+}
+
+///|
 pub fn ByteReader::read_fixed_16_16(self : ByteReader) -> Double raise PsdError {
   self.read_i32().to_double() / 65536.0
 }

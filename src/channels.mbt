@@ -28,7 +28,20 @@ pub fn decode_channel(
   height : Int32,
   version : Int32,
 ) -> ChannelData raise PsdError {
-  decode_channel_with(payload, width, height, version, 0)
+  decode_channel_impl(payload, width, height, version, 1, 0)
+}
+
+///|
+/// Decode a channel at an explicit sample width (1 for 8-bit, 2 for 16-bit).
+/// 16-bit samples are read big-endian and shifted right by 8 to RGBA8.
+pub fn decode_channel_depth(
+  payload : Bytes,
+  width : Int32,
+  height : Int32,
+  version : Int32,
+  sample_width : Int32,
+) -> ChannelData raise PsdError {
+  decode_channel_impl(payload, width, height, version, sample_width, 0)
 }
 
 ///|
@@ -42,15 +55,50 @@ pub fn decode_channel_with(
   version : Int32,
   override_count_width : Int32,
 ) -> ChannelData raise PsdError {
+  decode_channel_impl(payload, width, height, version, 1, override_count_width)
+}
+
+///|
+fn append_samples(
+  raw : Bytes,
+  sample_width : Int32,
+  out : Array[Byte],
+) -> Unit raise PsdError {
+  if sample_width == 1 {
+    for b in raw {
+      out.push(b)
+    }
+  } else if sample_width == 2 {
+    if raw.length() % 2 != 0 {
+      raise InvalidValue("16-bit samples", raw.length())
+    }
+    let mut i = 0
+    while i < raw.length() {
+      out.push(raw[i])
+      i = i + 2
+    }
+  } else {
+    raise UnsupportedFeature("sample width=\{sample_width}")
+  }
+}
+
+///|
+fn decode_channel_impl(
+  payload : Bytes,
+  width : Int32,
+  height : Int32,
+  version : Int32,
+  sample_width : Int32,
+  override_count_width : Int32,
+) -> ChannelData raise PsdError {
   let r = ByteReader::new(payload)
   let compression = r.read_u16()
   let samples : Array[Byte] = []
+  let row_bytes = width * sample_width
+  let expected_bytes = row_bytes * height
   if compression == 0 {
-    let expected = width * height
-    let raw = r.read_bytes(expected)
-    for b in raw {
-      samples.push(b)
-    }
+    let raw = r.read_bytes(expected_bytes)
+    append_samples(raw, sample_width, samples)
   } else if compression == 1 {
     let count_width = rle_count_bytes(version, override_count_width)
     let counts : Array[Int32] = []
@@ -66,35 +114,62 @@ pub fn decode_channel_with(
     }
     for row in 0..<height {
       let start = r.pos
-      let row_bytes = r.peek(start, start + counts[row])
-      let row_data = decode_rle_row(row_bytes, width, row)
-      for b in row_data {
-        samples.push(b)
-      }
+      let encoded = r.peek(start, start + counts[row])
+      let decoded = decode_rle_row(encoded, row_bytes, row)
+      append_samples(Bytes::from_array(decoded), sample_width, samples)
       r.skip(counts[row])
     }
   } else if compression == 2 || compression == 3 {
     // R4 (docs/format-notes.md): zlib stream; compression 3 additionally
     // stores each row as horizontal deltas (TIFF Predictor 2), not PNG filters.
-    let expected = width * height
     let compressed = r.read_bytes(r.remaining())
-    let raw = inflate_zlib(compressed, expected)
-    if raw.length() != expected {
+    let raw = inflate_zlib(compressed, expected_bytes)
+    if raw.length() != expected_bytes {
       raise InvalidValue("zip channel length", raw.length())
     }
     if compression == 2 {
-      for b in raw {
-        samples.push(b)
-      }
+      append_samples(raw, sample_width, samples)
+    } else if sample_width == 2 {
+      append_samples(
+        Bytes::from_array(undo_prediction_16(raw, width, height)),
+        2,
+        samples,
+      )
     } else {
-      for b in undo_prediction(raw, width, height) {
-        samples.push(b)
-      }
+      append_samples(
+        Bytes::from_array(undo_prediction(raw, width, height)),
+        1,
+        samples,
+      )
     }
   } else {
     raise InvalidValue("compression", 0)
   }
   { width, height, samples, }
+}
+
+///|
+/// Undo TIFF Predictor 2 on big-endian 16-bit samples. Returns the
+/// reconstructed big-endian byte stream.
+fn undo_prediction_16(
+  data : Bytes,
+  width : Int32,
+  height : Int32,
+) -> Array[Byte] {
+  let out : Array[Byte] = []
+  for y in 0..<height {
+    let mut previous = 0
+    for x in 0..<width {
+      let index = (y * width + x) * 2
+      let value = ((data[index].to_int() << 8) | data[index + 1].to_int()) &
+        0xFFFF
+      let sum = (value + previous) & 0xFFFF
+      out.push((sum >> 8).to_byte())
+      out.push(sum.to_byte())
+      previous = sum
+    }
+  }
+  out
 }
 
 ///|
