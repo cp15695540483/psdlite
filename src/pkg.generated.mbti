@@ -89,10 +89,12 @@ pub struct ColorModeData {
 
 pub struct CompositeOptions {
   background : UInt32
+  background_set : Bool
   respect_visibility : Bool
   respect_clipping : Bool
   only_layer_ids : Array[Int32]
 }
+pub fn CompositeOptions::auto(Bool, Bool) -> Self
 pub fn CompositeOptions::default() -> Self
 pub fn CompositeOptions::make(UInt32, Bool, Bool) -> Self
 

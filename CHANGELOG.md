@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- 修复 `composite` 对未被图层覆盖区域的背景：默认按文档是否带 alpha 通道选择透明/不透明黑，
+  与 `composite_fast` 的合并图背景一致；CLI `--background` 改为显式 `RRGGBBAA`。
+- 修复 16 位索引色样本生成器：`make_layer` 按 `channel_ids` 数量解包标量样本，新增
+  `indexed16.psd` 及解析/光栅化/合成测试。
+- 修复 wasm-gc 下错误输出重复写入 stdout 的问题：wasm 只写一次 stdout，js 同时写
+  stdout 与 stderr（wasm-gc 后端不支持独立 stderr）。
+- 测试 98 条；`tools/crosscheck.py` 覆盖 16 份样本（2 份 PSB 跳过，`outside.psd`
+  的 psd-tools 合成背景不同而跳过合成对拍）。
+
 ## 0.3.0
 
 格式核心补全与两处真实格式修正：

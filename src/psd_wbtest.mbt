@@ -65,8 +65,8 @@ test "composite_fast prefers the stored merged image" {
   assert_eq(fast.width, 2)
   assert_eq(fast.get(0, 0), rgba(1, 2, 3, 255))
   assert_eq(fast.get(1, 0), rgba(4, 5, 6, 255))
-  // Layer compositing would return the empty backdrop, so the stored image
-  // must be the one that was returned above.
+  // Headers without an alpha channel get an opaque black backdrop; the
+  // layerless document therefore differs from the stored merged pixels.
   let layered = psd.composite(CompositeOptions::default())
-  assert_eq(layered.get(0, 0), 0)
+  assert_eq(layered.get(0, 0), 0x000000FF)
 }

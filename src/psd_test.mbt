@@ -193,6 +193,35 @@ test "indexed8 palette and raster pixels" {
 }
 
 ///|
+test "indexed16 palette and raster pixels" {
+  let psd = load("indexed16.psd")
+  let h = psd.header()
+  assert_eq(h.color_mode, 2)
+  assert_eq(h.depth, 16)
+  assert_eq(h.channels, 1)
+  let layer = psd.layer_image(0)
+  assert_eq(layer.get(0, 0), 0x00FF00FF)
+  assert_eq(layer.get(3, 0), 0xFF00FDFF)
+  let img = psd.composite(@src.CompositeOptions::default())
+  assert_eq(img.get(0, 0), 0x00FF00FF)
+  assert_eq(img.get(3, 0), 0xFF00FDFF)
+}
+
+///|
+test "composite fills uncovered canvas with the document background" {
+  let psd = load("outside.psd")
+  let img = psd.composite(@src.CompositeOptions::default())
+  assert_eq(img.get(0, 0), 0x000000FF)
+  assert_eq(img.get(15, 15), 0x000000FF)
+  let fast = psd.composite_fast()
+  assert_eq(img.get(0, 0), fast.get(0, 0))
+  let transparent = psd.composite(
+    @src.CompositeOptions::make(0x00000000, true, true),
+  )
+  assert_eq(transparent.get(0, 0), 0)
+}
+
+///|
 test "rgb16 normalises 16-bit samples to 8 bit" {
   let psd = load("rgb16.psd")
   assert_eq(psd.header().depth, 16)

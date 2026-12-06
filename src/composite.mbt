@@ -2,6 +2,7 @@
 /// Options for layer compositing.
 pub struct CompositeOptions {
   background : UInt32
+  background_set : Bool
   respect_visibility : Bool
   respect_clipping : Bool
   only_layer_ids : Array[Int32]
@@ -11,6 +12,7 @@ pub struct CompositeOptions {
 pub fn CompositeOptions::default() -> CompositeOptions {
   {
     background: 0x00000000,
+    background_set: false,
     respect_visibility: true,
     respect_clipping: true,
     only_layer_ids: [],
@@ -24,7 +26,29 @@ pub fn CompositeOptions::make(
   respect_visibility : Bool,
   respect_clipping : Bool,
 ) -> CompositeOptions {
-  { background, respect_visibility, respect_clipping, only_layer_ids: [], }
+  {
+    background,
+    background_set: true,
+    respect_visibility,
+    respect_clipping,
+    only_layer_ids: [],
+  }
+}
+
+///|
+/// Let `PsdFile::composite` pick the canvas background from the document:
+/// transparent when the image carries an alpha channel, opaque black otherwise.
+pub fn CompositeOptions::auto(
+  respect_visibility : Bool,
+  respect_clipping : Bool,
+) -> CompositeOptions {
+  {
+    background: 0x00000000,
+    background_set: false,
+    respect_visibility,
+    respect_clipping,
+    only_layer_ids: [],
+  }
 }
 
 ///|

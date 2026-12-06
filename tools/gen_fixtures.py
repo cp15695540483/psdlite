@@ -125,10 +125,17 @@ def channel_payload(rows, compression, version, depth=8):
     return u16(1) + header + b"".join(counts)
 
 
+def channel_value(px, index):
+    """A pixel is either a per-channel tuple or a single scalar sample."""
+    if isinstance(px, (tuple, list)):
+        return px[index]
+    return px
+
+
 def make_layer(name, rect, rgba, blend="norm", opacity=255, visible=True,
                clipping=0, layer_id=0, section=0, compression=0,
                channel_ids=None, luni=None, mask=None, depth=8):
-    """rgba: list of rows of (r, g, b, a); 16-bit values when depth=16."""
+    """rgba: rows of channel tuples, or rows of scalar samples for one channel."""
     if channel_ids is None:
         channel_ids = [0, 1, 2]
     return {
@@ -166,7 +173,8 @@ def layer_record(layer, version):
                 compression = layer["compression"]
             else:
                 idx = cid if cid >= 0 else 0
-                rows = [[px[idx] for px in row] for row in layer["rgba"]]
+                rows = [[channel_value(px, idx) for px in row]
+                        for row in layer["rgba"]]
                 compression = layer["compression"]
             rows_by_channel[cid] = channel_payload(
                 rows, compression, version, layer.get("depth", 8))
@@ -265,10 +273,11 @@ def build_psd(filename, version, width, height, color_mode, records,
     for c in range(channels):
         for row in merged_rows:
             for px in row:
+                value = channel_value(px, c)
                 if depth == 16:
-                    flat += be("H", px[c])
+                    flat += be("H", value)
                 else:
-                    flat.append(px[c])
+                    flat.append(value)
     if merged_compression == 0:
         data += u16(0) + bytes(flat)
     else:
@@ -619,6 +628,63 @@ def fixture_indexed8():
     }
 
 
+def fixture_indexed16():
+    w, h = 8, 4
+    indices = [[0, 1, 2, 255, 10, 20, 30, 40],
+               [255, 128, 64, 32, 16, 8, 4, 3],
+               [0, 255, 0, 255, 1, 2, 3, 4],
+               [5, 6, 7, 8, 9, 250, 251, 252]]
+    palette = (bytes(range(256))
+               + bytes(255 - i for i in range(256))
+               + bytes((i * 3) % 256 for i in range(256)))
+    rows16 = [[v * 257 for v in row] for row in indices]
+    rgba8 = [[(palette[v], palette[256 + v], palette[512 + v], 255)
+              for v in row] for row in indices]
+    layer = make_layer("Pixels", (0, 0, h, w), rows16, layer_id=1,
+                       channel_ids=[0], depth=16)
+    layer["rgba8"] = rgba8
+    build_psd("indexed16.psd", 1, w, h, 2, [layer], [], rows16, palette=palette,
+              channels=1, depth=16)
+    flat = b"".join(be("H", v) for row in rows16 for v in row)
+    return {
+        "width": w, "height": h, "depth": 16, "version": 1,
+        "color_mode": "INDEXED", "channels": 1,
+        "layers": [{"name": "Pixels", "depth": 0, "id": 1,
+                    "rect": {"top": 0, "left": 0, "bottom": h, "right": w},
+                    "opacity": 255, "visible": True, "blend_key": "norm",
+                    "clipping": 0}],
+        "palette_samples": [[0, 0, 255, 0], [1, 1, 254, 3],
+                            [255, 255, 0, 253]],
+        "merged_sha256": rgba_sha256(rgba8),
+        "channel_sha256": {"0": {"0": hashlib.sha256(flat).hexdigest()}},
+        "pixel_samples": [[0, 0, "%02x%02x%02x%02x" % rgba8[0][0]],
+                          [3, 0, "%02x%02x%02x%02x" % rgba8[0][3]]],
+    }
+
+
+def fixture_outside():
+    """A layer entirely outside the canvas: the backdrop must stay opaque."""
+    w, h = 16, 16
+    layer_rows = rows_from(lambda x, y: (220, 20, 20, 255), 4, 4)
+    layer = make_layer("Outside", (100, 100, 104, 104), layer_rows,
+                       layer_id=1, channel_ids=[0, 1, 2, -1])
+    canvas = [[(0, 0, 0, 255) for _ in range(w)] for _ in range(h)]
+    build_psd("outside.psd", 1, w, h, 3, [layer], [], canvas, channels=3)
+    return {
+        "width": w, "height": h, "depth": 8, "version": 1,
+        "color_mode": "RGB", "channels": 3,
+        "layers": [{"name": "Outside", "depth": 0, "id": 1,
+                    "rect": {"top": 100, "left": 100, "bottom": 104,
+                             "right": 104},
+                    "opacity": 255, "visible": True, "blend_key": "norm",
+                    "clipping": 0}],
+        "composite_skip": "psd-tools composites onto a transparent backdrop; "
+                          "this build follows the stored merged background",
+        "channel_sha256": {"0": channels_sha(layer_rows)},
+        "pixel_samples": [[0, 0, "000000ff"], [w - 1, h - 1, "000000ff"]],
+    }
+
+
 def fixture_rgb16():
     w, h = 12, 6
     rows16 = []
@@ -759,6 +825,8 @@ def main():
         ("rgb16.psd", fixture_rgb16),
         ("cmyk8.psd", fixture_cmyk8),
         ("indexed8.psd", fixture_indexed8),
+        ("indexed16.psd", fixture_indexed16),
+        ("outside.psd", fixture_outside),
         ("masked.psd", fixture_masked),
     ]
     expected = {}

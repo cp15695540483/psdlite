@@ -105,6 +105,13 @@ error=BadSignature: # ps
 moon run cmd/main --target wasm-gc -- composite testdata/layers3.psd -o out/layers3_fast.png --fast
 ```
 
+默认画布背景由文件决定：有 alpha 通道时透明，否则不透明黑。需要固定背景时传 `--background RRGGBBAA`，例如 `--background 00000000` 强制透明底：
+
+```bash
+moon run cmd/main --target wasm-gc -- composite testdata/outside.psd -o out/outside.png
+moon run cmd/main --target wasm-gc -- composite testdata/outside.psd -o out/outside_transparent.png --background 00000000
+```
+
 ### `layer`
 
 ```bash

@@ -29,6 +29,23 @@ fn strip_program(argv : Array[String]) -> Array[String] {
 }
 
 ///|
+/// Emit to stdout everywhere, and additionally to stderr where the backend
+/// supports it. The wasm-gc runtime maps `eprintln` onto stdout (core's own
+/// console.mbt documents this), so calling both there would duplicate the
+/// message instead of reaching stderr.
+#cfg(target="wasm-gc")
+fn report_error(msg : String) -> Unit {
+  println(msg)
+}
+
+///|
+#cfg(not(target="wasm-gc"))
+fn report_error(msg : String) -> Unit {
+  println(msg)
+  eprintln(msg)
+}
+
+///|
 fn run(argv : Array[String]) -> Int32 {
   let args = strip_program(argv)
   try {
@@ -36,23 +53,23 @@ fn run(argv : Array[String]) -> Int32 {
     0
   } catch {
     @psdlite.PsdError::BadSignature(msg) => {
-      eprintln("error=BadSignature: \{msg}")
+      report_error("error=BadSignature: \{msg}")
       1
     }
     @psdlite.PsdError::UnsupportedVersion(v) => {
-      eprintln("error=UnsupportedVersion: version=\{v}")
+      report_error("error=UnsupportedVersion: version=\{v}")
       1
     }
     @psdlite.PsdError::UnsupportedFeature(what) => {
-      eprintln("error=UnsupportedFeature: \{what}")
+      report_error("error=UnsupportedFeature: \{what}")
       1
     }
     @psdlite.PsdError::Truncated(pos) => {
-      eprintln("error=Truncated: truncated at \{pos}")
+      report_error("error=Truncated: truncated at \{pos}")
       1
     }
     @psdlite.PsdError::InvalidValue(field, pos) => {
-      eprintln("error=InvalidValue: \{field} at \{pos}")
+      report_error("error=InvalidValue: \{field} at \{pos}")
       1
     }
   }
@@ -166,14 +183,14 @@ fn composite_command(args : ArrayView[String]) -> Unit raise @psdlite.PsdError {
     Some(v) => v
     None => raise usage()
   }
-  let background = match find_option(args, "--background") {
-    Some(v) => parse_rgb(v)
-    None => 0x00000000
-  }
+  let background = find_option(args, "--background")
   let visible = !find_flag(args, "--no-hidden")
   let clipping = !find_flag(args, "--no-clipping")
   let fast = find_flag(args, "--fast")
-  let opts = @psdlite.CompositeOptions::make(background, visible, clipping)
+  let opts = match background {
+    Some(v) => @psdlite.CompositeOptions::make(parse_rgba(v), visible, clipping)
+    None => @psdlite.CompositeOptions::auto(visible, clipping)
+  }
   let psd = @psdlite.PsdFile::from_file(path)
   let img = if fast { psd.composite_fast() } else { psd.composite(opts) }
   write_png(out, img)
@@ -258,14 +275,15 @@ fn hex_digit(c : Char) -> Int32 raise @psdlite.PsdError {
 }
 
 ///|
-/// `RRGGBB` -> opaque `0xRRGGBBAA`.
-fn parse_rgb(text : String) -> UInt32 raise @psdlite.PsdError {
+/// `RRGGBBAA` -> `0xRRGGBBAA`.
+fn parse_rgba(text : String) -> UInt32 raise @psdlite.PsdError {
   let chars = text.to_array()
-  if chars.length() != 6 {
-    raise @psdlite.PsdError::invalid_value("background", 0)
+  if chars.length() != 8 {
+    raise @psdlite.PsdError::invalid_value("background (expected RRGGBBAA)", 0)
   }
   let r = hex_digit(chars[0]) * 16 + hex_digit(chars[1])
   let g = hex_digit(chars[2]) * 16 + hex_digit(chars[3])
   let b = hex_digit(chars[4]) * 16 + hex_digit(chars[5])
-  @psdlite.rgba(r, g, b, 255)
+  let a = hex_digit(chars[6]) * 16 + hex_digit(chars[7])
+  @psdlite.rgba(r, g, b, a)
 }

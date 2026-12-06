@@ -177,6 +177,69 @@
     "version": 1,
     "width": 20
   },
+  "indexed16.psd": {
+    "channel_sha256": {
+      "0": {
+        "0": "e658f272a9017868f14c2c59158800e7b563cdd41fefbb5f870aaca1014ed1cf"
+      }
+    },
+    "channels": 1,
+    "color_mode": "INDEXED",
+    "depth": 16,
+    "height": 4,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Pixels",
+        "opacity": 255,
+        "rect": {
+          "bottom": 4,
+          "left": 0,
+          "right": 8,
+          "top": 0
+        },
+        "visible": true
+      }
+    ],
+    "merged_sha256": "32038af5b4ad6b8f097cbe1301c0052b45d2d412f0fe16c7f557d1041db4217e",
+    "palette_samples": [
+      [
+        0,
+        0,
+        255,
+        0
+      ],
+      [
+        1,
+        1,
+        254,
+        3
+      ],
+      [
+        255,
+        255,
+        0,
+        253
+      ]
+    ],
+    "pixel_samples": [
+      [
+        0,
+        0,
+        "00ff00ff"
+      ],
+      [
+        3,
+        0,
+        "ff00fdff"
+      ]
+    ],
+    "version": 1,
+    "width": 8
+  },
   "indexed8.psd": {
     "channel_sha256": {
       "0": {
@@ -336,6 +399,51 @@
     },
     "version": 1,
     "width": 12
+  },
+  "outside.psd": {
+    "channel_sha256": {
+      "0": {
+        "0": "2418a7b55b4438ff1904c55f1c60be6da14e61d50b7e1fa0da80a5555c41eba2",
+        "1": "5f33d2ab4ae4afc74bc423befad303d241dff15dee2d1a27b0751a28e6f019f0",
+        "2": "5f33d2ab4ae4afc74bc423befad303d241dff15dee2d1a27b0751a28e6f019f0"
+      }
+    },
+    "channels": 3,
+    "color_mode": "RGB",
+    "composite_skip": "psd-tools composites onto a transparent backdrop; this build follows the stored merged background",
+    "depth": 8,
+    "height": 16,
+    "layers": [
+      {
+        "blend_key": "norm",
+        "clipping": 0,
+        "depth": 0,
+        "id": 1,
+        "name": "Outside",
+        "opacity": 255,
+        "rect": {
+          "bottom": 104,
+          "left": 100,
+          "right": 104,
+          "top": 100
+        },
+        "visible": true
+      }
+    ],
+    "pixel_samples": [
+      [
+        0,
+        0,
+        "000000ff"
+      ],
+      [
+        15,
+        15,
+        "000000ff"
+      ]
+    ],
+    "version": 1,
+    "width": 16
   },
   "psb8.psb": {
     "channels": 3,

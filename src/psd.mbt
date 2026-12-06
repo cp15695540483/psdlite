@@ -259,6 +259,22 @@ pub fn PsdFile::alpha_names(self : PsdFile) -> Array[String] {
 }
 
 ///|
+fn PsdFile::default_background(self : PsdFile) -> UInt32 {
+  let has_alpha = if self.header.color_mode == 1 || self.header.color_mode == 2 {
+    self.header.channels >= 2
+  } else if self.header.color_mode == 4 {
+    self.header.channels >= 5
+  } else {
+    self.header.channels >= 4
+  }
+  if has_alpha {
+    0x00000000
+  } else {
+    0x000000FF
+  }
+}
+
+///|
 pub fn PsdFile::composite(
   self : PsdFile,
   opts : CompositeOptions,
@@ -269,11 +285,22 @@ pub fn PsdFile::composite(
     // only records the divergence instead of silently producing other pixels.
     self.warn.push("merged alpha channel present; per-layer alpha used")
   }
+  let effective = if opts.background_set {
+    opts
+  } else {
+    {
+      background: self.default_background(),
+      background_set: true,
+      respect_visibility: opts.respect_visibility,
+      respect_clipping: opts.respect_clipping,
+      only_layer_ids: opts.only_layer_ids,
+    }
+  }
   composite_layers(
     self.layer_list,
     self.header,
     self.color_mode_data.palette,
-    opts,
+    effective,
     self.warn,
   )
 }
