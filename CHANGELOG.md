@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - 修复 `composite` 对未被图层覆盖区域的背景：默认按文档是否带 alpha 通道选择透明/不透明黑，
   与 `composite_fast` 的合并图背景一致；CLI `--background` 改为显式 `RRGGBBAA`。
